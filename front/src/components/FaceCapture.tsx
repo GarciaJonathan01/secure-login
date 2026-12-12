@@ -2,10 +2,9 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import Cookies from 'js-cookie';
 import { Camera } from './Camera';
 import { Button } from './ui/Button';
-import { faceApi } from '@/services/api';
+import { authApi, faceApi } from '@/services/api';
 
 interface FaceCaptureProps {
     mode: 'register' | 'verify';
@@ -41,29 +40,15 @@ export function FaceCapture({ mode, onSuccess, onError, onShowBackupCode }: Face
 
     // Función para redirigir al login cuando se bloquea o agotan intentos
     const handleLocked = useCallback(() => {
-        Cookies.remove('access_token');
-        sessionStorage.clear();
-        setTimeout(() => {
-            router.push('/login');
-        }, 2000); // Esperar 2 segundos para mostrar mensaje
+        void authApi.logout().catch(() => router.replace('/login'));
     }, [router]);
 
     // Cargar intentos reales del backend al montar el componente
     useEffect(() => {
         const fetchStatus = async () => {
             try {
-                // Extraer rol del token JWT
-                const token = Cookies.get('access_token');
-                if (token) {
-                    try {
-                        const decodedToken = JSON.parse(atob(token.split('.')[1]));
-                        setUserRole(decodedToken.role || '');
-                    } catch (e) {
-                        console.error('Error decoding token:', e);
-                    }
-                }
-
                 const statusData = await faceApi.getStatus();
+                setUserRole(statusData.role);
                 if (statusData.remaining_attempts !== undefined) {
                     setRemainingAttempts(statusData.remaining_attempts);
                 }

@@ -2,10 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import Cookies from 'js-cookie';
+import { authApi } from '@/services/api';
 import { Card, CardHeader, CardTitle, CardContent, Button, Input } from '@/components';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 export default function ChangePasswordPage() {
     const router = useRouter();
@@ -20,21 +19,10 @@ export default function ChangePasswordPage() {
     });
 
     useEffect(() => {
-        const token = Cookies.get('access_token');
-        if (!token) {
-            router.push('/login');
-            return;
-        }
-
-        // Obtener username del token
-        try {
-            const payload = JSON.parse(atob(token.split('.')[1]));
-            if (payload.username) {
-                setUsername(payload.username);
-            }
-        } catch {
-            router.push('/login');
-        }
+        void authApi.getSession().then((session) => {
+            if (session) setUsername(session.user.username);
+            else router.replace('/login');
+        }).catch(() => router.replace('/login'));
     }, [router]);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -61,12 +49,10 @@ export default function ChangePasswordPage() {
         setLoading(true);
 
         try {
-            const token = Cookies.get('access_token');
-            const response = await fetch(`${API_URL}/api/auth/change-password`, {
+            const response = await fetch(`/api/auth/change-password`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
                     current_password: formData.currentPassword,
@@ -79,14 +65,7 @@ export default function ChangePasswordPage() {
             if (data.success) {
                 setSuccess('¡Contraseña actualizada exitosamente!');
 
-                // Redirigir según el estado del rostro
-                setTimeout(() => {
-                    if (data.requires_face_registration) {
-                        router.push('/face-register');
-                    } else {
-                        router.push('/face-verify');
-                    }
-                }, 1500);
+                setTimeout(() => router.push('/login'), 1500);
             } else {
                 setError(data.detail || data.message || 'Error al cambiar contraseña');
             }

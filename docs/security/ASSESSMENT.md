@@ -2,41 +2,45 @@
 
 ## Security Assessment
 
-Scope covers the team main branch and the local portfolio edition. The original team built the authentication, facial matching and audit features. Jonathan García's declared role was coordination. Changes below were made during the later portfolio preparation with Codex assistance.
+The original team implemented the academic authentication, facial verification and audit features. Jonathan García's declared role was coordination and technical guidance. The remediation and validation below were completed later for the portfolio with Codex assistance.
 
 ## Security Findings
 
-| ID | Category and severity | Cause and impact | Portfolio remediation and files | Status |
-| --- | --- | --- | --- | --- |
-| SECRET-01 | Secret management, high | Historical configuration, opaque token and client-side device constants contained credential-like values. | Remove token.txt and back/.env from the portfolio tree and history, scrub known literal values, replace reusable defaults and require configuration in back/app/config/settings.py. Keep an audit copy offline. | Owner validation and rotation remain pending |
-| AUTH-03 | Provisioning, high | Startup supplied known administrator and auditor passwords. | back/app/main.py omits automatic account creation. back/app/provision.py prompts for a password and stores a bcrypt hash through the existing repository. Unit tests cover provisioning, hashing and duplicate rejection. | Implemented |
-| AUTH-04 | Authentication and session management, high | The browser stored the password and client secrets, and a password-stage JWT could be used before facial verification. Logout did not revoke the JWT. | The browser keeps only non-secret routing state in session storage. The API upgrades the existing expiring session after a second factor, checks the stored session digest, and clears only the matching session on logout. Privileged and backup-code endpoints require the completed stage. See back/app/presentation, back/app/application/use_cases/login_user.py and front/src/services/api.ts. Failed password attempts feed the existing lockout. | Browser token storage and enrollment assurance remain pending |
-| PRIVACY-01 | Biometrics and audit privacy, high | The database persists facial representations, and audit previously sent IP information to public services. | Remove third-party lookups from back/app/infrastructure/services/audit_service.py. Test with synthetic inputs. Audit uses the peer IP provided by the server. No face templates or face images were identified in the retained repository content. | Database lifecycle and encryption controls remain pending |
-| MODEL-01 | Artifact integrity, high | The optional security demo bundled a pickle of unverified provenance. A model loaded from disk needs an integrity check. | Remove the pickle package, caches, bundled models and generated reports from the portfolio history. Verify YuNet and SFace hashes in back/app/infrastructure/services/deepface_service.py before loading. | Implemented for local use of exact model files |
-| DEP-01 | Dependencies, high | Affected dependencies included Next.js and multipart parsing. | front/package-lock.json records the updated build. back/requirements.txt includes patched application packages including FastAPI, PyJWT, python-multipart and python-dotenv. | See Security Testing |
+| ID | Category and severity | Original risk | Remediation, files and validation |
+| --- | --- | --- | --- |
+| SECRET-01 | Secret management, high | Historical configuration, an opaque token file and client-side device constants exposed credential-like data. | Removed the files and values from the candidate history. back/app/config/settings.py requires separate environment keys. The owner must identify and rotate any real historical credential still in use. |
+| AUTH-03 | Initial provisioning, high | Known privileged credentials could be created at startup. | back/app/provision.py prompts for a password and persists bcrypt hashes. Application startup does not create privileged accounts. Synthetic provisioning and duplicate rejection have tests. |
+| AUTH-04 | Session security and CSRF, high | Credentials were accessible from JavaScript, a password-stage session could reach privileged routes, and logout needed server revocation. | session_cookie.py controls cookie attributes. main.py checks exact Origin for mutating API calls and disables caching on API responses. auth_middleware.py checks expiry and server-side binding. The frontend consumes public session metadata only. PostgreSQL route tests check pending and completed stages, expiry and revocation. |
+| AUTH-05 | Recovery-code replay, high | Two requests could accept the same code, and the code could be recovered from reversible storage. | backup_code_service.py generates a random code and stores only its bcrypt hash through a dedicated repository operation. Consumption is a single conditional update with deadline, maximum attempts and generation checks. PostgreSQL tests cover races, rotation, expiry, revocation and attempts. |
+| PRIVACY-01 | Biometric storage, high | Stored vectors were readable from the database and lacked an enforced retention window. | biometric_cipher.py encrypts and authenticates account-bound templates using a separate key. The phase 3 SQL migration retires legacy values. A verified account can delete its template, codes and session, and the operator can purge expired templates. Synthetic PostgreSQL tests check ciphertext, account binding, expiry, purge and delete. |
+| MODEL-01 | Model provenance, high | The old auxiliary demo included a pickle with unverified origin. | The pickle and bundled model files were excluded. The optional YuNet and SFace ONNX files were matched against the upstream hashes. The backend checks those digests before loading. No pickle was loaded. |
+| DEP-01 | Dependency supply chain, medium to high | Application dependencies and the Jest/Glob development chain were covered by advisories. | The npm lockfile records Jest and jsdom 30.5.2, Glob 14.0.8 and a scoped Minimatch 11.0.10 override for test-exclude. Reproduce with npm ci and audit production and development trees separately. Python packages were installed in a fresh environment and checked as an installed tree. |
 
 ## Remediation Summary
 
-The working history is independent of the upstream remote. Track original commit identifiers and preserve contributor names. Secret revocation belongs to the authorized owner. The original repositories and ZIP snapshots were retained.
+Use an independent per-environment signing key and biometric encryption key. A completed second factor upgrades the cookie without extending its deadline. Backups are shown once and a new code replaces the previous generation. The default recovery code validity is 30 days and the default maximum is five failed attempts. This count persists in PostgreSQL.
 
-### Optional ONNX models
+The default biometric retention is 30 days. Queries reject expired records during normal authentication. Run python -m app.purge_biometrics from back under an operator-controlled schedule to physically clear expired values. Self-service deletion is available to a verified account and revokes its session and backup code. For an existing installation, schedule maintenance for the phase 3 SQL migration and the required re-enrollment. Keeping, rotating or retiring biometric keys requires an operational plan.
 
-Use the upstream OpenCV Zoo YuNet 2023mar and SFace 2021dec model files only after reviewing each model's terms. Store them outside Git in back/models as face_detection_yunet.onnx and face_recognition_sface.onnx. The examined originals matched the OpenCV Zoo LFS SHA-256 pointers. The application checks those exact digests and can use its historical fallback when models are missing. The pickle demonstration is excluded.
+Audit recording uses only local metadata. Camera payloads and vectors are excluded from the audit records exercised by the tests. No IP geolocation or other outbound enrichment service is configured.
 
-- [YuNet upstream](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)
-- [SFace upstream](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface)
+Optional model files must come from the upstream sources and match the hardcoded digests. Add them locally under back/models as face_detection_yunet.onnx and face_recognition_sface.onnx after reviewing the upstream terms. The bundled candidate history excludes these files. [YuNet, MIT](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) · [SFace, Apache-2.0](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface)
 
 ## Security Testing
 
-Back-end tests use mock repositories and synthetic facial inputs. Front-end tests use Jest and compile through the normal Next.js build. Configure only a disposable local PostgreSQL database before integration tests. Treat presentation-attack detection, backup code concurrency and a complete browser camera flow as requiring independent validation.
+From back, use Python 3.11 and run python -m pytest tests/unit after installing requirements.txt and requirements-test.txt. To run the PostgreSQL regressions, connect to a disposable loopback database named login_portfolio_test, apply all three SQL files listed in the README, set LOGIN_PORTFOLIO_INTEGRATION=1 and run python -m pytest tests/integration/test_portfolio_sessions.py tests/integration/test_api_routes.py. Use only synthetic identities and fresh keys for these runs.
 
-### Local results
+From front, use Node.js 22, npm ci, npx jest --runInBand, and npm run build. Verify both npm audit and npm audit --omit=dev. Review audit matches before disclosing evidence.
 
-- Python 3.11.9: **231 unit tests passed**. Two JWT key-length warnings came from intentionally short test values. PostgreSQL 18: **27 integration tests passed**. The session integration uses a synthetic enrollment stub while exercising the real database and API permission checks.
-- Jest: **41 tests passed**. Next.js production build succeeded. OSV reported no matches for 68 installed Python packages. npm audit reported zero production dependency findings and 18 moderate development-tree entries from the Jest/Glob dependency chain.
-- Bandit reported no findings at medium or higher severity and confidence. Ruff's undefined-name check passed. Gitleaks reported two matches in the same synthetic token-response test. Review confirmed those values are test inputs. The known historical credentials and opaque token are absent from the candidate references.
-- The original YuNet model digest matches the upstream MIT-licensed example. The SFace digest matches the upstream Apache-2.0 example. Both were removed from the candidate history pending distribution review. No pickle was loaded.
+### Validation recorded for this edition
+
+- A fresh Python 3.11.9 environment passed pip check and **213 unit tests**. The two warnings concern intentionally short signing values in older unit fixtures.
+- **30 API and security integration tests passed** on disposable PostgreSQL 18, including concurrent code redemption, expiry and revocation, cookie stages, and synthetic biometric lifecycle checks.
+- A Git-exported frontend installed with npm ci under Node.js 22.24.0. **31 Jest tests passed** and the Next.js build completed. A real loopback HTTP smoke test through Next.js confirmed first-party cookie relay, rejection before the second factor, Origin checks and logout.
+- npm audit returned no advisories in the examined development or production tree. The installed Python package audit reported no matching known advisories. No remote workflow ran.
 
 ## Known Limitations
 
-Facial enrollment is part of the academic demonstration and is not an identity-proofing ceremony. The camera heuristics are not certified liveness detection. Store biometric templates only in an isolated database until encryption, retention and deletion policies are validated. The bearer cookie remains readable by client JavaScript. A deployment would need a reviewed HttpOnly session and CSRF design, browser and proxy controls, data handling approval, and rate limiting that works across multiple workers. The remaining original artifact rights and code redistribution require written confirmation.
+Identity proofing at first enrollment, liveness and real camera behavior require separate validation. There is no independent biometric evaluation. At-rest encryption does not protect a running service after key compromise. TTL limits database lookups but does not erase data from backups. Operator backup, deletion, retention, consent and key-rotation procedures must be validated independently. Account rate limiting across multiple workers needs shared state. Any production deployment needs TLS, trusted proxy configuration, and operational security review.
+
+A license for Next.js, OpenCV or individual assets does not authorize redistribution of the shared academic project. Obtain written project authorization before publication.

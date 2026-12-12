@@ -9,13 +9,17 @@ export interface User {
 }
 
 export interface LoginResponse {
-    access_token: string;
-    token_type: string;
     expires_in: number;
     user: User;
     requires_password_reset?: boolean;
     requires_face_registration: boolean;
     requires_face_verification: boolean;
+}
+
+export interface SessionStatus {
+    user: User;
+    face_verified: boolean;
+    requires_password_reset: boolean;
 }
 
 export interface MessageResponse {
@@ -42,7 +46,6 @@ export interface FaceData {
 export interface AuthState {
     isAuthenticated: boolean;
     user: User | null;
-    token: string | null;
     requiresFaceRegistration: boolean;
     requiresFaceVerification: boolean;
     faceVerified: boolean;

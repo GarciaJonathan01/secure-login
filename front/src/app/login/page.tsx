@@ -47,38 +47,12 @@ export default function LoginPage() {
 
         if (!validateForm()) return;
 
-        const success = await login(formData);
+        const result = await login(formData);
+        if (!result) return;
 
-        if (success) {
-            sessionStorage.removeItem('pendingAuth');
-            // Check if face registration or verification is needed
-            const authData = sessionStorage.getItem('authResponse');
-            if (authData) {
-                const parsed = JSON.parse(authData);
-
-                // PRIMERO: Verificar si requiere cambio de contraseña
-                if (parsed.requires_password_reset) {
-                    router.push('/change-password');
-                    return;
-                }
-
-                // SEGUNDO: Verificar estado del rostro
-                if (parsed.requires_face_registration) {
-                    router.push('/face-register');
-                } else if (parsed.requires_face_verification) {
-                    router.push('/face-verify');
-                } else {
-                    // Fallback directo si no requiere verificación
-                    const role = parsed.user?.role;
-                    if (role === 'admin') router.push('/admin');
-                    else if (role === 'auditor') router.push('/audit');
-                    else router.push('/dashboard');
-                }
-            } else {
-                // Default to face-register for first-time users
-                router.push('/face-register');
-            }
-        }
+        if (result.requires_password_reset) router.push('/change-password');
+        else if (result.requires_face_registration) router.push('/face-register');
+        else router.push('/face-verify');
     };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {

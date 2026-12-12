@@ -18,7 +18,8 @@ async def client():
     """Cliente de prueba asíncrono para FastAPI"""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
-        base_url="http://test"
+        base_url="http://test",
+        headers={"Origin": "http://localhost:3001"}
     ) as test_client:
         yield test_client
 

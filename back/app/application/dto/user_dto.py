@@ -145,16 +145,19 @@ class UserResponse(BaseModel):
         from_attributes = True
 
 
-class TokenResponse(BaseModel):
-    """DTO de respuesta con token JWT"""
-    
-    access_token: str
-    token_type: str = "bearer"
+class SessionLoginResponse(BaseModel):
+    """Client-facing login metadata. The credential itself travels in Set-Cookie."""
     expires_in: int
     user: UserResponse
     requires_face_registration: bool = False
     requires_face_verification: bool = False
     requires_password_reset: bool = False  # Para primer login
+
+
+class TokenResponse(SessionLoginResponse):
+    """Internal result used to write the HttpOnly cookie."""
+    access_token: str
+    token_type: str = "bearer"
 
 
 class MessageResponse(BaseModel):

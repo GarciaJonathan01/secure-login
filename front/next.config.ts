@@ -1,17 +1,12 @@
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  // Enable strict mode for better error handling
-  reactStrictMode: true,
+import type { NextConfig } from "next";
 
-  // Environment variables
-  env: {
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000',
-  },
+const backend = process.env.SECURE_LOGIN_BACKEND_URL || "http://127.0.0.1:3000";
 
-  // Allow images from localhost
-  images: {
-    domains: ['localhost'],
-  },
+const nextConfig: NextConfig = {
+    reactStrictMode: true,
+    async rewrites() {
+        return [{ source: "/api/:path*", destination: backend + "/api/:path*" }];
+    },
 };
 
 export default nextConfig;

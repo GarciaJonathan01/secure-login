@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Cookies from 'js-cookie';
+import { authApi } from '@/services/api';
 import { Card, CardContent } from '@/components';
 import { FaceCapture } from '@/components/FaceCapture';
 
@@ -13,13 +13,15 @@ export default function FaceRegisterPage() {
 
     // Verificar autenticación al cargar
     useEffect(() => {
-        const token = Cookies.get('access_token');
-        if (!token) {
-            router.push('/login');
-            return;
-        }
-        setIsAuthorized(true);
-        setIsLoading(false);
+        let active = true;
+        void authApi.getSession().then((session) => {
+            if (!active) return;
+            if (!session) return router.replace('/login');
+            if (session.requires_password_reset) return router.replace('/change-password');
+            setIsAuthorized(true);
+            setIsLoading(false);
+        }).catch(() => { if (active) router.replace('/login'); });
+        return () => { active = false; };
     }, [router]);
 
     const handleSuccess = (role?: string) => {
@@ -29,20 +31,6 @@ export default function FaceRegisterPage() {
         } else if (role === 'auditor') {
             router.push('/audit');
         } else {
-            // Si no viene el rol en la respuesta, intentar obtenerlo del token
-            const token = Cookies.get('access_token');
-            if (token) {
-                try {
-                    const payload = JSON.parse(atob(token.split('.')[1]));
-                    if (payload.role === 'admin') {
-                        router.push('/admin');
-                        return;
-                    } else if (payload.role === 'auditor') {
-                        router.push('/audit');
-                        return;
-                    }
-                } catch { /* ignore parse errors */ }
-            }
             router.push('/dashboard');
         }
     };

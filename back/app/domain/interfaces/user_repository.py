@@ -20,7 +20,7 @@ class IUserRepository(ABC):
         pass
     
     @abstractmethod
-    def find_by_id(self, user_id: int) -> Optional[User]:
+    def find_by_id(self, user_id: int, *, include_biometrics: bool = False) -> Optional[User]:
         """Busca un usuario por su ID"""
         pass
     

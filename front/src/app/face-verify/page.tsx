@@ -2,13 +2,12 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import Cookies from 'js-cookie';
+import { authApi } from '@/services/api';
 import { Card, CardContent, Button } from '@/components';
 import { FaceCapture } from '@/components/FaceCapture';
 import BackupCodeModal from '@/components/BackupCodeModal';
 import { faceApi } from '@/services/api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 export default function FaceVerifyPage() {
     const router = useRouter();
@@ -18,13 +17,15 @@ export default function FaceVerifyPage() {
 
     // Verificar autenticación al cargar
     useEffect(() => {
-        const token = Cookies.get('access_token');
-        if (!token) {
-            router.push('/login');
-            return;
-        }
-        setIsAuthorized(true);
-        setIsLoading(false);
+        let active = true;
+        void authApi.getSession().then((session) => {
+            if (!active) return;
+            if (!session) return router.replace('/login');
+            if (session.requires_password_reset) return router.replace('/change-password');
+            setIsAuthorized(true);
+            setIsLoading(false);
+        }).catch(() => { if (active) router.replace('/login'); });
+        return () => { active = false; };
     }, [router]);
 
     const handleSuccess = (role?: string) => {
@@ -44,10 +45,7 @@ export default function FaceVerifyPage() {
 
     // Callback cuando se agotan los intentos o cuenta bloqueada
     const handleLocked = useCallback(() => {
-        // Limpiar sesión y redirigir al login
-        Cookies.remove('access_token');
-        sessionStorage.clear();
-        router.push('/login');
+        void authApi.logout().catch(() => router.replace('/login'));
     }, [router]);
 
     const handleBackupCodeVerify = useCallback(async (code: string) => {
@@ -56,17 +54,9 @@ export default function FaceVerifyPage() {
 
     const handleBackupSuccess = () => {
         setShowBackupModal(false);
-        const token = Cookies.get('access_token');
-        if (token) {
-            try {
-                const payload = JSON.parse(atob(token.split('.')[1]));
-                handleSuccess(payload.role);
-            } catch {
-                handleSuccess();
-            }
-        } else {
-            handleSuccess();
-        }
+        void authApi.getSession()
+            .then((session) => session ? handleSuccess(session.user.role) : router.replace('/login'))
+            .catch(() => router.replace('/login'));
     };
 
     // Mostrar loading mientras verifica autenticación

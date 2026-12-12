@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardHeader, CardTitle, CardContent, Button, Input } from '@/components';
-import Cookies from 'js-cookie';
+import { authApi } from '@/services/api';
 
 // Token secreto para auditoría - diferente al de admin
 
@@ -23,7 +23,6 @@ interface AuditLog {
     created_at: string;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 const ACTION_LABELS: Record<string, { label: string; color: string }> = {
     'user_disabled': { label: '🔒 Usuario Deshabilitado', color: 'text-red-400' },
@@ -49,36 +48,21 @@ export default function AuditPage() {
     const [hasExistingBackupCode, setHasExistingBackupCode] = useState<boolean>(false);
 
     useEffect(() => {
-        const token = Cookies.get('access_token');
-        if (!token) {
-            router.replace('/login');
-            return;
-        }
-        const checkSession = async () => {
-            try {
-                const response = await fetch(`${API_URL}/api/audit/stats`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                });
-                if (!response.ok) {
-                    router.replace(response.status === 403 ? '/face-verify' : '/login');
-                    return;
-                }
-                setIsAuthenticated(true);
-                fetchLogs(token, 1);
-                fetchBackupCodeStatus(token);
-            } catch {
-                setError('No se pudo comprobar la sesión.');
-            }
-        };
-        void checkSession();
-    }, []);
-
+        void authApi.getSession().then((session) => {
+            if (!session) return router.replace('/login');
+            if (session.requires_password_reset) return router.replace('/change-password');
+            if (!session.face_verified) return router.replace(session.user.face_registered ? '/face-verify' : '/face-register');
+            if (session.user.role !== 'auditor') return router.replace('/dashboard');
+            setIsAuthenticated(true);
+            void fetchLogs(1);
+            void fetchBackupCodeStatus();
+        }).catch(() => setError('No se pudo comprobar la sesión.'));
+    }, [router]);
 
     // Obtener estado del código de respaldo
-    const fetchBackupCodeStatus = async (token: string) => {
+    const fetchBackupCodeStatus = async () => {
         try {
-            const response = await fetch(`${API_URL}/api/face/status`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const response = await fetch(`/api/face/status`, {
             });
             const data = await response.json();
             if (data.has_backup_code !== undefined) {
@@ -89,13 +73,12 @@ export default function AuditPage() {
         }
     };
 
-    const fetchLogs = async (token: string, page: number) => {
+    const fetchLogs = async (page: number) => {
         try {
             setLoading(true);
 
             // Verificar rol primero
-            const statsRes = await fetch(`${API_URL}/api/audit/stats`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const statsRes = await fetch(`/api/audit/stats`, {
             });
 
             if (!statsRes.ok) {
@@ -104,8 +87,7 @@ export default function AuditPage() {
                 return;
             }
 
-            const response = await fetch(`${API_URL}/api/audit/logs?page=${page}&limit=20`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const response = await fetch(`/api/audit/logs?page=${page}&limit=20`, {
             });
             const data = await response.json();
             if (data.success) {
@@ -122,26 +104,19 @@ export default function AuditPage() {
     };
 
     const handleLogout = () => {
-        Cookies.remove('audit_token');
-        Cookies.remove('access_token');
-        setIsAuthenticated(false);
-        setLogs([]);
-        router.push('/login');
+        void authApi.logout().catch(() => setError('No se pudo cerrar la sesión.'));
     };
 
     // Generar código de respaldo para el auditor
     const handleGenerateBackupCode = async () => {
-        const token = Cookies.get('access_token');
-        if (!token) return;
 
         setGeneratingCode(true);
         setSuccess('');
         setError('');
 
         try {
-            const response = await fetch(`${API_URL}/api/face/backup-code/generate`, {
+            const response = await fetch(`/api/face/backup-code/generate`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
             const data = await response.json();
 
@@ -360,7 +335,7 @@ export default function AuditPage() {
                                     <Button
                                         variant="secondary"
                                         className="text-sm"
-                                        onClick={() => fetchLogs(Cookies.get('access_token') || Cookies.get('audit_token') || '', currentPage - 1)}
+                                        onClick={() => fetchLogs(currentPage - 1)}
                                         disabled={currentPage <= 1 || loading}
                                     >
                                         ← Anterior
@@ -371,7 +346,7 @@ export default function AuditPage() {
                                     <Button
                                         variant="secondary"
                                         className="text-sm"
-                                        onClick={() => fetchLogs(Cookies.get('access_token') || Cookies.get('audit_token') || '', currentPage + 1)}
+                                        onClick={() => fetchLogs(currentPage + 1)}
                                         disabled={currentPage >= Math.ceil(totalLogs / 20) || loading}
                                     >
                                         Siguiente →

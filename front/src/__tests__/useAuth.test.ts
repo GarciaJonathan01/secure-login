@@ -4,7 +4,7 @@
  */
 
 import { renderHook, act, waitFor } from '@testing-library/react';
-import Cookies from 'js-cookie';
+import type { LoginResponse } from '@/types';
 
 // Mock the api module
 jest.mock('@/services/api', () => ({
@@ -12,6 +12,7 @@ jest.mock('@/services/api', () => ({
     register: jest.fn(),
     login: jest.fn(),
     logout: jest.fn(),
+    getSession: jest.fn(),
   },
 }));
 
@@ -21,9 +22,8 @@ import { authApi } from '@/services/api';
 describe('useAuth Hook', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (Cookies.get as jest.Mock).mockReturnValue(undefined);
-    (Cookies.set as jest.Mock).mockClear();
-    (Cookies.remove as jest.Mock).mockClear();
+    jest.mocked(authApi.getSession).mockResolvedValue(null);
+    jest.mocked(authApi.logout).mockResolvedValue(undefined);
   });
 
   describe('Initial state', () => {
@@ -32,20 +32,21 @@ describe('useAuth Hook', () => {
 
       expect(result.current.isAuthenticated).toBe(false);
       expect(result.current.user).toBeNull();
-      expect(result.current.token).toBeNull();
       expect(result.current.loading).toBe(false);
       expect(result.current.error).toBeNull();
     });
 
-    it('should detect existing token on mount', () => {
-      (Cookies.get as jest.Mock).mockReturnValue('existing-token');
-
+    it('loads public session metadata from the API on mount', async () => {
+      jest.mocked(authApi.getSession).mockResolvedValue({
+        user: { id: 1, username: 'synthetic', face_registered: true },
+        requires_password_reset: false,
+        face_verified: true,
+      });
       const { result } = renderHook(() => useAuth());
-
-      // After effect runs
-      waitFor(() => {
+      await waitFor(() => {
         expect(result.current.isAuthenticated).toBe(true);
-        expect(result.current.token).toBe('existing-token');
+        expect(result.current.user?.username).toBe('synthetic');
+        expect(result.current.faceVerified).toBe(true);
       });
     });
   });
@@ -102,7 +103,7 @@ describe('useAuth Hook', () => {
 
       const { result } = renderHook(() => useAuth());
 
-      let success: boolean = true;
+      let success: boolean = false;
       await act(async () => {
         success = await result.current.register({
           username: 'existinguser',
@@ -150,8 +151,6 @@ describe('useAuth Hook', () => {
 
   describe('login', () => {
     const mockLoginResponse = {
-      access_token: 'jwt-token',
-      token_type: 'bearer',
       expires_in: 1800,
       user: {
         id: 1,
@@ -196,17 +195,16 @@ describe('useAuth Hook', () => {
 
       expect(result.current.isAuthenticated).toBe(true);
       expect(result.current.user).toEqual(mockLoginResponse.user);
-      expect(result.current.token).toBe(mockLoginResponse.access_token);
       expect(result.current.requiresFaceRegistration).toBe(true);
     });
 
-    it('should return true on successful login', async () => {
+    it('should return public metadata on successful login', async () => {
       const mockLogin = authApi.login as jest.Mock;
       mockLogin.mockResolvedValue(mockLoginResponse);
 
       const { result } = renderHook(() => useAuth());
 
-      let success: boolean = false;
+      let success: LoginResponse | false = false;
       await act(async () => {
         success = await result.current.login({
           username: 'testuser',
@@ -214,7 +212,7 @@ describe('useAuth Hook', () => {
         });
       });
 
-      expect(success).toBe(true);
+      expect(success).toEqual(mockLoginResponse);
     });
 
     it('should return false on failed login', async () => {
@@ -229,7 +227,7 @@ describe('useAuth Hook', () => {
 
       const { result } = renderHook(() => useAuth());
 
-      let success: boolean = true;
+      let success: LoginResponse | false = false;
       await act(async () => {
         success = await result.current.login({
           username: 'testuser',
@@ -306,8 +304,6 @@ describe('useAuth Hook', () => {
       const mockLogin = authApi.login as jest.Mock;
       const mockLogout = authApi.logout as jest.Mock;
       mockLogin.mockResolvedValue({
-        access_token: 'jwt-token',
-        token_type: 'bearer',
         expires_in: 1800,
         user: { id: 1, username: 'testuser', face_registered: false },
         requires_face_registration: false,
@@ -334,7 +330,6 @@ describe('useAuth Hook', () => {
 
       expect(result.current.isAuthenticated).toBe(false);
       expect(result.current.user).toBeNull();
-      expect(result.current.token).toBeNull();
     });
   });
 

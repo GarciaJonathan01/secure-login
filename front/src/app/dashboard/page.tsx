@@ -2,11 +2,9 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import Cookies from 'js-cookie';
 import { Card, CardContent, CardHeader, CardTitle, Button } from '@/components';
 import { authApi } from '@/services/api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 interface UserProfile {
     id: number;
@@ -29,10 +27,9 @@ export default function DashboardPage() {
     const [message, setMessage] = useState('');
     const [showConfirmModal, setShowConfirmModal] = useState(false);
 
-    const fetchProfile = useCallback(async (token: string) => {
+    const fetchProfile = useCallback(async () => {
         try {
-            const response = await fetch(`${API_URL}/api/auth/profile`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const response = await fetch(`/api/auth/profile`, {
             });
             const data = await response.json();
             if (data.success && data.user) {
@@ -44,29 +41,31 @@ export default function DashboardPage() {
     }, []);
 
     useEffect(() => {
-        // Check if user is authenticated
-        const token = Cookies.get('access_token');
-        if (!token) {
-            router.push('/login');
-            return;
-        }
-
-        // Try to get username from token
-        try {
-            const payload = JSON.parse(atob(token.split('.')[1]));
-            if (payload.username) {
-                setUsername(payload.username);
-            }
-        } catch (e) {
-            console.error('Error parsing token:', e);
-        }
-
-        // Fetch profile
-        fetchProfile(token);
+        void authApi.getSession().then((session) => {
+            if (!session) return router.replace('/login');
+            if (session.requires_password_reset) return router.replace('/change-password');
+            if (!session.face_verified) return router.replace(session.user.face_registered ? '/face-verify' : '/face-register');
+            setUsername(session.user.username);
+            void fetchProfile();
+        }).catch(() => setMessage('No se pudo comprobar la sesión.'));
     }, [router, fetchProfile]);
 
     const handleLogout = () => {
-        authApi.logout();
+        void authApi.logout().catch(() => setMessage('No se pudo cerrar la sesión.'));
+    };
+
+    const deleteFaceTemplate = async () => {
+        if (!window.confirm('¿Eliminar su plantilla facial y cerrar la sesión?')) return;
+        try {
+            const response = await fetch('/api/face/template', { method: 'DELETE' });
+            if (!response.ok) {
+                setMessage('No se pudo eliminar la plantilla.');
+                return;
+            }
+            router.replace('/login');
+        } catch {
+            setMessage('No se pudo eliminar la plantilla.');
+        }
     };
 
     const handleGenerateBackupCode = () => {
@@ -80,17 +79,14 @@ export default function DashboardPage() {
     };
 
     const confirmGenerateCode = async () => {
-        const token = Cookies.get('access_token');
-        if (!token) return;
 
         setShowConfirmModal(false);
         setGeneratingCode(true);
         setMessage('');
 
         try {
-            const response = await fetch(`${API_URL}/api/face/backup-code/generate`, {
+            const response = await fetch(`/api/face/backup-code/generate`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
             const data = await response.json();
 
@@ -98,7 +94,7 @@ export default function DashboardPage() {
                 setBackupCode(data.backup_code);
                 setMessage('¡Código generado! Guárdelo en un lugar seguro, no se volverá a mostrar.');
                 // Actualizar profile
-                fetchProfile(token);
+                fetchProfile();
             } else {
                 setMessage(data.message || 'Error al generar código');
             }
@@ -160,6 +156,9 @@ export default function DashboardPage() {
                             aria-label="Ver mi perfil"
                         >
                             👤 Mi Perfil
+                        </Button>
+                        <Button variant="danger" onClick={() => void deleteFaceTemplate()}>
+                            Eliminar plantilla facial
                         </Button>
                         <Button variant="ghost" onClick={handleLogout} aria-label="Cerrar sesión">
                             <svg

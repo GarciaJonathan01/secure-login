@@ -43,6 +43,8 @@ class RegisterFaceUseCase:
                 return False, "Usuario no encontrado", {}
             
             # Verificar que no tenga rostro registrado
+            if user.requires_password_reset or user.is_locked():
+                return False, "No se puede registrar el rostro en el estado actual de la cuenta.", {}
             if user.face_registered:
                 return False, "Ya tiene un rostro registrado", {}
             
@@ -77,7 +79,7 @@ class RegisterFaceUseCase:
             }
             
         except Exception as e:
-            logger.error(f"Error registrando rostro: {e}")
+            logger.error("Face registration failed internally (%s)", type(e).__name__)
             return False, "Error interno al registrar rostro", {}
     
     def _check_face_duplicate(self, new_encoding: list, exclude_user_id: int) -> bool:
@@ -112,7 +114,7 @@ class RegisterFaceUseCase:
                         return True
                         
                 except (json.JSONDecodeError, Exception) as e:
-                    logger.error(f"Error comparando con usuario {existing_user.id}: {e}")
+                    logger.error("Face comparison failed internally (%s)", type(e).__name__)
                     continue
             
             return False  # Rostro único

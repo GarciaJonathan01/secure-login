@@ -52,8 +52,6 @@ describe('Types', () => {
   describe('LoginResponse', () => {
     it('should have all required properties', () => {
       const response: LoginResponse = {
-        access_token: 'token123',
-        token_type: 'bearer',
         expires_in: 1800,
         user: {
           id: 1,
@@ -64,8 +62,6 @@ describe('Types', () => {
         requires_face_verification: false,
       };
 
-      expect(response.access_token).toBe('token123');
-      expect(response.token_type).toBe('bearer');
       expect(response.expires_in).toBe(1800);
       expect(response.user).toBeDefined();
       expect(response.requires_face_registration).toBe(true);
@@ -145,7 +141,6 @@ describe('Types', () => {
       const state: AuthState = {
         isAuthenticated: false,
         user: null,
-        token: null,
         requiresFaceRegistration: false,
         requiresFaceVerification: false,
         faceVerified: false,
@@ -153,7 +148,6 @@ describe('Types', () => {
 
       expect(state.isAuthenticated).toBe(false);
       expect(state.user).toBeNull();
-      expect(state.token).toBeNull();
       expect(state.requiresFaceRegistration).toBe(false);
       expect(state.requiresFaceVerification).toBe(false);
       expect(state.faceVerified).toBe(false);
@@ -167,7 +161,6 @@ describe('Types', () => {
           username: 'testuser',
           face_registered: true,
         },
-        token: 'token123',
         requiresFaceRegistration: false,
         requiresFaceVerification: true,
         faceVerified: false,
@@ -175,7 +168,6 @@ describe('Types', () => {
 
       expect(state.isAuthenticated).toBe(true);
       expect(state.user).not.toBeNull();
-      expect(state.token).toBe('token123');
     });
   });
 });

@@ -3,10 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardHeader, CardTitle, CardContent, Button, Input } from '@/components';
-import Cookies from 'js-cookie';
+import { authApi } from '@/services/api';
 
 // Token secreto del dispositivo - Solo tu computadora tendrá este token
-// IMPORTANTE: Este token se genera una sola vez y se guarda en localStorage
 
 interface User {
     id: number;
@@ -28,7 +27,6 @@ interface Stats {
     users_pending_password_reset: number;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 export default function AdminPage() {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -58,40 +56,25 @@ export default function AdminPage() {
     const [generatingCode, setGeneratingCode] = useState(false);
     const [hasExistingBackupCode, setHasExistingBackupCode] = useState<boolean>(false);
 
-    // Verificar token de dispositivo al cargar
     const router = useRouter();
 
     useEffect(() => {
-        const token = Cookies.get('access_token');
-        if (!token) {
-            router.replace('/login');
-            return;
-        }
-        const checkSession = async () => {
-            try {
-                const response = await fetch(`${API_URL}/api/admin/users`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                });
-                if (!response.ok) {
-                    router.replace(response.status === 403 ? '/face-verify' : '/login');
-                    return;
-                }
-                setIsAuthenticated(true);
-                fetchData(token);
-                fetchBackupCodeStatus(token);
-            } catch {
-                setError('No se pudo comprobar la sesión.');
-            }
-        };
-        void checkSession();
-    }, []);
-
+        void authApi.getSession().then((session) => {
+            if (!session) return router.replace('/login');
+            if (session.requires_password_reset) return router.replace('/change-password');
+            if (!session.face_verified) return router.replace(session.user.face_registered ? '/face-verify' : '/face-register');
+            if (session.user.role !== 'admin') return router.replace('/dashboard');
+            setAdminName(session.user.username);
+            setIsAuthenticated(true);
+            void fetchData();
+            void fetchBackupCodeStatus();
+        }).catch(() => setError('No se pudo comprobar la sesión.'));
+    }, [router]);
 
     // Obtener estado del código de respaldo
-    const fetchBackupCodeStatus = async (token: string) => {
+    const fetchBackupCodeStatus = async () => {
         try {
-            const response = await fetch(`${API_URL}/api/face/status`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const response = await fetch(`/api/face/status`, {
             });
             const data = await response.json();
             if (data.has_backup_code !== undefined) {
@@ -103,11 +86,10 @@ export default function AdminPage() {
     };
 
     // Validar y cargar datos
-    const fetchData = async (token: string) => {
+    const fetchData = async () => {
         try {
             // Primero validar que sea admin verificando stats
-            const statsRes = await fetch(`${API_URL}/api/admin/stats`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const statsRes = await fetch(`/api/admin/stats`, {
             });
 
             if (!statsRes.ok) {
@@ -121,8 +103,7 @@ export default function AdminPage() {
                 setStats(statsData.stats);
             }
 
-            const usersRes = await fetch(`${API_URL}/api/admin/users`, {
-                headers: { 'Authorization': `Bearer ${token}` }
+            const usersRes = await fetch(`/api/admin/users`, {
             });
             const usersData = await usersRes.json();
             if (usersData.success) {
@@ -137,24 +118,21 @@ export default function AdminPage() {
     };
 
     const handleUnlock = async (userId: number, username: string) => {
-        const token = Cookies.get('access_token') || Cookies.get('admin_token');
-        if (!token) return;
 
         setProcessingUserId(userId);
         setError('');
         setSuccess('');
 
         try {
-            const response = await fetch(`${API_URL}/api/admin/unlock/${userId}`, {
+            const response = await fetch(`/api/admin/unlock/${userId}`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
 
             const data = await response.json();
 
             if (data.success) {
                 setSuccess(`Usuario "${username}" desbloqueado. Debe registrar nueva contraseña y rostro.`);
-                fetchData(token);
+                fetchData();
             } else {
                 setError(data.message || 'Error al desbloquear');
             }
@@ -166,8 +144,6 @@ export default function AdminPage() {
     };
 
     const handleDisable = async (userId: number, username: string) => {
-        const token = Cookies.get('access_token') || Cookies.get('admin_token');
-        if (!token) return;
 
         if (!confirm(`¿Está seguro de deshabilitar al usuario "${username}"?`)) return;
 
@@ -176,16 +152,15 @@ export default function AdminPage() {
         setSuccess('');
 
         try {
-            const response = await fetch(`${API_URL}/api/admin/disable/${userId}`, {
+            const response = await fetch(`/api/admin/disable/${userId}`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
 
             const data = await response.json();
 
             if (data.success) {
                 setSuccess(`Usuario "${username}" deshabilitado.`);
-                fetchData(token);
+                fetchData();
             } else {
                 setError(data.message || data.detail || 'Error al deshabilitar');
             }
@@ -197,24 +172,21 @@ export default function AdminPage() {
     };
 
     const handleEnable = async (userId: number, username: string) => {
-        const token = Cookies.get('access_token') || Cookies.get('admin_token');
-        if (!token) return;
 
         setProcessingUserId(userId);
         setError('');
         setSuccess('');
 
         try {
-            const response = await fetch(`${API_URL}/api/admin/enable/${userId}`, {
+            const response = await fetch(`/api/admin/enable/${userId}`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
 
             const data = await response.json();
 
             if (data.success) {
                 setSuccess(`Usuario "${username}" habilitado.`);
-                fetchData(token);
+                fetchData();
             } else {
                 setError(data.message || data.detail || 'Error al habilitar');
             }
@@ -226,27 +198,19 @@ export default function AdminPage() {
     };
 
     const handleLogout = () => {
-        Cookies.remove('admin_token');
-        Cookies.remove('access_token');
-        setIsAuthenticated(false);
-        setUsers([]);
-        setStats(null);
-        router.push('/login');
+        void authApi.logout().catch(() => setError('No se pudo cerrar la sesión.'));
     };
 
     // Generar código de respaldo para el admin
     const handleGenerateBackupCode = async () => {
-        const token = Cookies.get('access_token');
-        if (!token) return;
 
         setGeneratingCode(true);
         setSuccess('');
         setError('');
 
         try {
-            const response = await fetch(`${API_URL}/api/face/backup-code/generate`, {
+            const response = await fetch(`/api/face/backup-code/generate`, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
             });
             const data = await response.json();
 
@@ -291,18 +255,15 @@ export default function AdminPage() {
     // Crear usuario
     const handleCreateUser = async (e: React.FormEvent) => {
         e.preventDefault();
-        const token = Cookies.get('access_token');
-        if (!token) return;
 
         setLoading(true);
         setError('');
 
         try {
-            const response = await fetch(`${API_URL}/api/admin/users`, {
+            const response = await fetch(`/api/admin/users`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify(newUserData)
             });
@@ -313,7 +274,7 @@ export default function AdminPage() {
                 setSuccess(`Usuario "${newUserData.username}" creado exitosamente.`);
                 setShowCreateModal(false);
                 setNewUserData({ username: '', email: '', role: 'user' });
-                fetchData(token);
+                fetchData();
             } else {
                 setError(data.detail || data.message || 'Error al crear usuario');
             }
@@ -327,18 +288,16 @@ export default function AdminPage() {
     // Editar usuario
     const handleEditUser = async (e: React.FormEvent) => {
         e.preventDefault();
-        const token = Cookies.get('access_token');
-        if (!token || !editingUser) return;
+        if (!editingUser) return;
 
         setLoading(true);
         setError('');
 
         try {
-            const response = await fetch(`${API_URL}/api/admin/users/${editingUser.id}`, {
+            const response = await fetch(`/api/admin/users/${editingUser.id}`, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
                     email: editingUser.email,
@@ -353,7 +312,7 @@ export default function AdminPage() {
                 setSuccess(`Usuario "${editingUser.username}" actualizado.`);
                 setShowEditModal(false);
                 setEditingUser(null);
-                fetchData(token);
+                fetchData();
             } else {
                 setError(data.detail || data.message || 'Error al actualizar usuario');
             }

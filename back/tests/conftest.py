@@ -5,6 +5,7 @@ import os
 import secrets
 
 os.environ.setdefault("JWT_SECRET_KEY", secrets.token_hex(32))
+os.environ.setdefault("BIOMETRIC_KEY", secrets.token_hex(32))
 os.environ.setdefault("DATABASE_PASSWORD", secrets.token_urlsafe(24))
 
 import pytest

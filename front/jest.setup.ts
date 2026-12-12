@@ -14,24 +14,6 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/',
 }));
 
-// Mock js-cookie
-jest.mock('js-cookie', () => ({
-  get: jest.fn(),
-  set: jest.fn(),
-  remove: jest.fn(),
-}));
-
-// Mock sessionStorage
-const mockSessionStorage = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
-};
-Object.defineProperty(window, 'sessionStorage', {
-  value: mockSessionStorage,
-});
-
 // Mock localStorage
 const mockLocalStorage = {
   getItem: jest.fn(),

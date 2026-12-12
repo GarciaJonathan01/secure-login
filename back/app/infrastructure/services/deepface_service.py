@@ -194,7 +194,7 @@ class OpenCVDNNFaceService(IFaceService):
                 embedding = self._extract_embedding_dnn(img, face)
                 encoding = embedding.tolist()
                 
-                logger.info(f"✅ Encoding DNN extraído: {len(encoding)} dimensiones")
+                logger.debug("Facial processing step completed")
             else:
                 # Fallback a Haar + LBP
                 face_rect = self._detect_face_haar(img)
@@ -202,12 +202,12 @@ class OpenCVDNNFaceService(IFaceService):
                     return False, None, "No se detectó ningún rostro"
                 
                 encoding = self._extract_embedding_fallback(img, face_rect)
-                logger.info(f"⚠️ Encoding fallback extraído: {len(encoding)} características")
+                logger.debug("Facial processing step completed")
             
             return True, encoding, "Encoding facial extraído correctamente"
             
         except Exception as e:
-            logger.error(f"Error extrayendo encoding: {e}")
+            logger.error("Facial processing failed (%s)", type(e).__name__)
             return False, None, f"Error: {str(e)}"
     
     def verify_face(self, 
@@ -265,21 +265,21 @@ class OpenCVDNNFaceService(IFaceService):
                 distance = 1 - combined
                 
                 logger.info(f"=== VERIFICACIÓN DNN ===")
-                logger.info(f"Coseno: {cosine_score:.4f}, L2: {l2_score:.4f}")
-                logger.info(f"Similitud combinada: {combined*100:.1f}%")
+                logger.debug("Facial processing step completed")
+                logger.debug("Facial processing step completed")
                 
                 # Umbral estricto de similitud
                 MIN_COSINE = 0.35  # Umbral recomendado por SFace
                 
                 if cosine_score < MIN_COSINE:
-                    logger.warning(f"❌ RECHAZADO - Coseno: {cosine_score:.3f} < {MIN_COSINE}")
+                    logger.debug("Facial processing step completed")
                     return False, float(distance), f"Rostro no coincide ({combined*100:.0f}%)"
                 
                 if distance >= threshold:
-                    logger.warning(f"❌ RECHAZADO - Distancia: {distance:.3f}")
+                    logger.debug("Facial processing step completed")
                     return False, float(distance), f"Rostro no coincide ({combined*100:.0f}%)"
                 
-                logger.info(f"✅ VERIFICACIÓN EXITOSA - {combined*100:.1f}%")
+                logger.debug("Facial processing step completed")
                 return True, float(distance), f"Verificación exitosa ({combined*100:.0f}%)"
                 
             else:
@@ -444,7 +444,7 @@ class OpenCVDNNFaceService(IFaceService):
             return False, confidence, "Posible spoofing (pantalla/foto)"
             
         except Exception as e:
-            logger.error(f"Error anti-spoofing: {e}")
+            logger.error("Facial processing failed (%s)", type(e).__name__)
             # Fail-safe: si no se puede verificar, se rechaza
             return False, 0.0, "No verificado"
     
@@ -526,7 +526,7 @@ class OpenCVDNNFaceService(IFaceService):
                 
                 is_match = cosine_score >= MIN_COSINE and (1 - combined) < threshold
                 
-                logger.debug(f"Comparación encoding: coseno={cosine_score:.3f}, combinado={combined:.3f}")
+                logger.debug("Facial processing step completed")
                 
                 return is_match, float(combined), f"Similitud: {combined*100:.0f}%"
                 
@@ -545,7 +545,7 @@ class OpenCVDNNFaceService(IFaceService):
                 return is_match, cosine, f"Similitud: {cosine*100:.0f}%"
                 
         except Exception as e:
-            logger.error(f"Error comparando encodings: {e}")
+            logger.error("Facial processing failed (%s)", type(e).__name__)
             return False, 0.0, f"Error: {str(e)}"
 
 

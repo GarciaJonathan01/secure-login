@@ -10,63 +10,33 @@ import logging
 from starlette.concurrency import run_in_threadpool
 
 from fastapi import Depends, Request, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 from jwt import InvalidTokenError
 
 from ...config.settings import get_settings
 from ...infrastructure.database.user_repository_impl import get_user_repository
 
+from .session_cookie import read_session_cookie
+
 logger = logging.getLogger(__name__)
 
 
-class JWTBearer(HTTPBearer):
-    """
-    Middleware de autenticación JWT.
-    Valida el token en cada request protegida.
-    """
-    
+class JWTBearer:
+    """Validate first-party cookie sessions against the current database binding."""
+
     def __init__(self, auto_error: bool = True):
-        super().__init__(auto_error=auto_error)
+        self.auto_error = auto_error
         self._settings = get_settings()
-    
+
     async def __call__(self, request: Request) -> Optional[dict]:
-        try:
-            credentials: HTTPAuthorizationCredentials = await super().__call__(request)
-            
-            if credentials:
-                if credentials.scheme.lower() != "bearer":
-                    logger.warning(f"Esquema inválido: {credentials.scheme}")
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Esquema de autenticación inválido"
-                    )
-                
-                payload = self.verify_jwt(credentials.credentials)
-                if not payload or not await run_in_threadpool(is_active_session, payload):
-                    logger.warning("Token no pudo ser verificado")
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Token inválido o expirado"
-                    )
-                
-                logger.debug(f"Token verificado para usuario: {payload.get('username')}")
-                return payload
-            else:
-                logger.warning("No se proporcionó token")
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Token de autorización requerido"
-                )
-        except HTTPException:
-            raise
-        except Exception as e:
-            logger.error(f"Error en autenticación: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Error de autenticación"
-            )
-    
+        token = read_session_cookie(request)
+        payload = self.verify_jwt(token) if token else None
+        if payload and await run_in_threadpool(is_active_session, payload):
+            return payload
+        if self.auto_error:
+            raise HTTPException(status_code=403, detail="Sesión inválida o expirada.")
+        return None
+
     def verify_jwt(self, token: str) -> Optional[dict]:
         """Verifica y decodifica el token JWT"""
         try:
@@ -95,6 +65,7 @@ class JWTBearer(HTTPBearer):
 
 # Instancia global
 jwt_bearer = JWTBearer()
+optional_session = JWTBearer(auto_error=False)
 
 
 def get_current_user_id(payload: dict) -> int:
@@ -141,7 +112,14 @@ def session_digest(payload: dict) -> str:
 
 
 def is_active_session(payload: dict) -> bool:
-    user_id = get_current_user_id(payload)
-    digest = session_digest(payload)
+    try:
+        user_id = get_current_user_id(payload)
+        digest = session_digest(payload)
+    except (HTTPException, ValueError, TypeError):
+        return False
     user = get_user_repository().find_by_id(user_id)
-    return user is not None and compare_digest(user.active_session_token or "", digest)
+    if user is None or not compare_digest(user.active_session_token or "", digest):
+        return False
+    if payload.get("second_factor") is True:
+        return user.face_registered and not user.requires_password_reset and not user.is_locked()
+    return True

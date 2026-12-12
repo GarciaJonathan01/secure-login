@@ -2,42 +2,69 @@
 
 ## Project Overview
 
-Secure Login is an academic web application for credential-based sign-in, facial verification and administrative audit.
+Secure Login is an academic web application for password sign-in, facial verification, single-use backup codes, and administrative audit.
 
 ## Academic Context
 
-The application was developed as a team project at Universidad de las Fuerzas Armadas ESPE. See the [original Secure Login project](https://github.com/Bryan-Quispe/Login_Seguro) and its contributors.
+The team developed the [original project](https://github.com/Bryan-Quispe/Login_Seguro) at Universidad de las Fuerzas Armadas ESPE. The application demonstrates authentication and privacy controls with synthetic data.
 
-## Features and Technology Stack
+## Features
 
-- Next.js and React interface with camera capture, backed by FastAPI and PostgreSQL.
-- Password sign-in, facial enrollment and verification, backup codes, separate administrator and auditor roles, and audit logs.
-- OpenCV facial processing with optional checksum-verified YuNet and SFace ONNX models.
+- Two-stage sign-in, account lockout, and session revocation.
+- Facial enrollment and matching, template deletion, and expiring backup codes.
+- Separate administrator and auditor roles with local audit records.
 
-## Architecture and Security Controls
+## Technology Stack
 
-The browser calls the API over HTTP for local development. The API stores the user's password hash and facial representation in PostgreSQL. Sensitive administrative and recovery-code endpoints require a signed session that completed a second factor. Passwords are hashed with bcrypt and the JWT signing key must be supplied per environment. Audit recording uses the local database and does no IP geolocation lookups.
+Next.js, React, and TypeScript provide the browser interface. FastAPI, PostgreSQL, bcrypt, PyJWT, and OpenCV provide the backend. The application encrypts retained biometric representations using Fernet.
 
-## Installation and Configuration
+## Architecture
 
-1. Use Python 3.11, PostgreSQL and Node.js 22. Create a fresh local database and apply back/database/init.sql followed by back/database/add_session_tracking.sql.
-2. In back, copy .env.example to .env, configure your local database password and generate a random 32-byte hexadecimal JWT signing key. Install requirements.txt inside a virtual environment.
-3. Explicitly provision privileged accounts from back with python -m app.provision admin USER EMAIL or python -m app.provision auditor USER EMAIL. Enter the password at the hidden prompt.
-4. From back run python -m uvicorn app.main:app --host 127.0.0.1 --port 3000. From front run npm ci and npm run dev -- --port 3001.
-5. Model setup, test boundaries and risk details are in the [Security Assessment](docs/security/ASSESSMENT.md).
+Next.js routes /api requests to FastAPI on the server side so the browser uses one origin. FastAPI issues and revokes session cookies. PostgreSQL stores the session binding, password and backup code hashes, authenticated ciphertext for active templates, and audit metadata.
+
+## Security Controls
+
+Session cookies are HttpOnly, host-only, and SameSite=Strict. HTTPS uses a Secure cookie with the __Host- prefix. Mutating API requests must provide the configured Origin. Completing a second factor upgrades the session without extending its lifetime. Backup codes are delivered once, expire, and are consumed by an atomic database update. Facial templates are encrypted with a separate account-bound key and become unreadable by application lookups after expiry. Audit messages omit facial representations and camera images.
+
+## Getting Started
+
+Use Python 3.11, Node.js 22, and PostgreSQL 18. Create an empty local PostgreSQL database. Apply the following files in order with psql connected to that database:
+
+1. back/database/init.sql
+2. back/database/add_session_tracking.sql
+3. back/database/phase3_security.sql
+
+The phase 3 migration deliberately removes legacy plaintext templates and recoverable codes from an existing installation. Affected users need to enroll again. For an existing database, stop the old application and plan the migration before execution.
+
+From back, create and activate a Python virtual environment. Install requirements.txt and copy .env.example to .env. Fill in your local database password. Run python -c "import secrets; print(secrets.token_hex(32))" twice and assign independent values to JWT_SECRET_KEY and BIOMETRIC_KEY. Leave FRONTEND_ORIGIN set to http://localhost:3001 for the loopback example. Local HTTP is limited to loopback. Use a configured HTTPS origin for TLS termination.
+
+    python -m pip install -r requirements.txt
+    python -m app.provision admin local-admin local-admin@example.invalid
+    python -m uvicorn app.main:app --host 127.0.0.1 --port 3000
+
+Provision the auditor separately with the auditor role if needed. Use synthetic profile details. In a separate terminal from front:
+
+    npm ci
+    npm run dev -- --port 3001
+
+Open http://localhost:3001. For a different backend address, set SECURE_LOGIN_BACKEND_URL for Next.js. The browser still uses first-party paths. Optional verified models and their terms are documented in the security assessment.
 
 ## Testing
 
-Use synthetic data and a dedicated local database. Run python -m pytest tests/unit in back with requirements-test.txt installed. Run npx jest --runInBand and npm run build in front.
+Run python -m pytest tests/unit from back with requirements-test.txt installed. Run npx jest --runInBand and npm run build from front. The PostgreSQL cookie, recovery, and template regressions require the dedicated database and configuration described in the [Security Assessment](docs/security/ASSESSMENT.md).
+
+## Security Assessment
+
+The [Security Assessment](docs/security/ASSESSMENT.md) explains the historical findings, local corrections, regression tests, data retention, and publication constraints.
 
 ## My Contributions
 
-Jonathan García coordinated the team, offered technical guidance, helped make implementation decisions and defined activities. These are declared responsibilities. The original technical implementation is credited to the team. The subsequent portfolio hardening work was prepared with Codex assistance.
+I coordinated the team, provided technical guidance, helped make implementation decisions, and defined project activities. These are my declared responsibilities. The team owns the attribution for the original technical implementation. The later security changes and validation were prepared with Codex assistance.
 
 ## Original Development Team
 
-The original history records contributions by Bryan Roberto Quispe Romero (Bryan-Quispe) and AxelHerrera4. The portfolio also credits Jonathan García's declared coordination role. The original project and Git history are the sources for contributor attribution.
+The original Git history records technical contributions by Bryan Roberto Quispe Romero (Bryan-Quispe) and AxelHerrera4. This portfolio edition also credits Jonathan García's coordination role. The original project is linked above.
 
 ## Known Limitations
 
-Facial matching and presentation-attack detection are experimental. Redistributing the code or model files requires authorization. Use only synthetic or separately authorized biometric samples. Do not use the academic demo with live identities or production systems.
+Enrollment is an academic demonstration. Facial matching and anti-spoofing heuristics have no independent validation. The tests use synthetic inputs or a camera stub. Production deployment would require review of identity proofing, key management, TLS and trusted proxies, distributed rate limits, encrypted backups, and biometric lifecycle policies. Redistribution permission for the academic code remains pending. See [third-party notices](THIRD_PARTY_NOTICES.md).

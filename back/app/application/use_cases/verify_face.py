@@ -48,7 +48,7 @@ class VerifyFaceUseCase:
         """
         try:
             # Obtener usuario
-            user = self._user_repository.find_by_id(user_id)
+            user = self._user_repository.find_by_id(user_id, include_biometrics=True)
             if not user:
                 return False, "Usuario no encontrado", {}
             

@@ -86,7 +86,7 @@ export default function BackupCodeModal({
                     </CardTitle>
                     <div id="backup-code-title" className="sr-only">Modal de código de respaldo</div>
                     <p className="text-gray-400 text-sm text-center mt-2">
-                        Ingrese el código de respaldo de 8 caracteres que guardó previamente
+                        Ingrese el código de respaldo de 32 caracteres que guardó previamente
                     </p>
                 </CardHeader>
 
@@ -99,7 +99,7 @@ export default function BackupCodeModal({
                             placeholder="Ej: A1B2C3D4"
                             value={code}
                             onChange={(e) => setCode(e.target.value.toUpperCase())}
-                            maxLength={8}
+                            maxLength={32}
                             autoComplete="off"
                             aria-label="Ingrese su código de respaldo"
                             aria-describedby={error ? 'backup-code-error' : undefined}
@@ -160,7 +160,7 @@ export default function BackupCodeModal({
                                 type="submit"
                                 className="flex-1"
                                 isLoading={loading}
-                                disabled={code.length < 8}
+                                disabled={code.length !== 32}
                                 aria-busy={loading}
                             >
                                 Verificar

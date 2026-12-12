@@ -2,7 +2,7 @@
 Login Seguro - Rutas de Autenticación
 Endpoints para registro y login con credenciales
 """
-from fastapi import APIRouter, HTTPException, status, Depends, Request
+from fastapi import APIRouter, HTTPException, status, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
@@ -14,12 +14,14 @@ import logging
 from ...application.dto.user_dto import (
     RegisterRequest, 
     LoginRequest, 
+    SessionLoginResponse,
     TokenResponse, 
     MessageResponse
 )
 from ...application.use_cases import RegisterUserUseCase, LoginUserUseCase
 from ...infrastructure.database import UserRepositoryImpl
-from ..middleware.auth_middleware import jwt_bearer, get_current_user_id, session_digest
+from ..middleware.auth_middleware import jwt_bearer, get_current_user_id, session_digest, optional_session, require_verified_session
+from ..middleware.session_cookie import set_session_cookie, clear_session_cookie
 
 logger = logging.getLogger(__name__)
 
@@ -65,10 +67,11 @@ async def register(
     )
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=SessionLoginResponse)
 @limiter.limit("10/minute")  # Máximo 10 intentos por minuto por IP
 async def login(
     request: Request,
+    response: Response,
     data: LoginRequest,
     user_repo: UserRepositoryImpl = Depends(get_user_repository)
 ):
@@ -113,6 +116,7 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"}
         )
     
+    set_session_cookie(response, token_response.access_token, token_response.expires_in)
     return token_response
 
 
@@ -124,27 +128,33 @@ async def health_check():
 
 @router.post("/logout")
 async def logout(
-    payload: dict = Depends(jwt_bearer),
-    user_repo: UserRepositoryImpl = Depends(get_user_repository)
+    response: Response,
+    payload: dict | None = Depends(optional_session),
+    user_repo: UserRepositoryImpl = Depends(get_user_repository),
 ):
-    """
-    Cierra la sesión del usuario.
-    """
-    user_id = get_current_user_id(payload)
-    user = user_repo.find_by_id(user_id)
-    
+    if payload:
+        user_repo.clear_active_session(get_current_user_id(payload), session_digest(payload))
+    clear_session_cookie(response)
+    return {"success": True}
+
+
+@router.get("/session")
+def session_status(
+    payload: dict = Depends(jwt_bearer),
+    user_repo: UserRepositoryImpl = Depends(get_user_repository),
+):
+    user = user_repo.find_by_id(get_current_user_id(payload))
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado"
-        )
-    
-    user_repo.clear_active_session(user_id, session_digest(payload))
-    logger.info(f"Usuario {user.username} cerró sesión")
-    
+        raise HTTPException(status_code=403, detail="Sesión inválida.")
     return {
-        "success": True,
-        "message": "Sesión cerrada exitosamente"
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "role": user.role,
+            "face_registered": user.face_registered,
+        },
+        "face_verified": payload.get("second_factor") is True,
+        "requires_password_reset": user.requires_password_reset,
     }
 
 
@@ -168,7 +178,7 @@ class PreferencesRequest(BaseModel):
 
 @router.get("/profile", response_model=ProfileResponse)
 async def get_profile(
-    payload: dict = Depends(jwt_bearer),
+    payload: dict = Depends(require_verified_session),
     user_repo: UserRepositoryImpl = Depends(get_user_repository)
 ):
     """
@@ -237,6 +247,7 @@ class ChangePasswordRequest(BaseModel):
 @limiter.limit("5/minute")
 async def change_password(
     request: Request,
+    response: Response,
     data: ChangePasswordRequest,
     payload: dict = Depends(jwt_bearer),
     user_repo: UserRepositoryImpl = Depends(get_user_repository)
@@ -254,6 +265,9 @@ async def change_password(
             detail="Usuario no encontrado"
         )
     
+    if not user.requires_password_reset and payload.get("second_factor") is not True:
+        raise HTTPException(status_code=403, detail="Se requiere completar la verificación.")
+
     # Verificar contraseña actual
     try:
         is_valid = bcrypt.checkpw(
@@ -282,15 +296,15 @@ async def change_password(
     new_hash = bcrypt.hashpw(password_bytes, salt).decode('utf-8')
     
     # Actualizar usuario
-    user.password_hash = new_hash
-    user.requires_password_reset = False  # Ya no requiere cambio
-    user_repo.update(user)
+    if not user_repo.update_password(user_id, new_hash):
+        raise HTTPException(status_code=403, detail="Sesión inválida.")
+    clear_session_cookie(response)
     
     logger.info(f"Usuario {user.username} cambió su contraseña exitosamente")
     
     return {
         "success": True,
         "message": "Contraseña actualizada exitosamente",
-        "requires_face_registration": not user.face_registered
+        "requires_sign_in": True
     }
 

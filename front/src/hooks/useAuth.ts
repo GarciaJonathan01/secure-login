@@ -1,14 +1,12 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
-import Cookies from 'js-cookie';
-import { AuthState, User, LoginData, RegisterData } from '@/types';
+import { AuthState, User, LoginData, LoginResponse, RegisterData } from '@/types';
 import { authApi } from '@/services/api';
 
 const initialState: AuthState = {
     isAuthenticated: false,
     user: null,
-    token: null,
     requiresFaceRegistration: false,
     requiresFaceVerification: false,
     faceVerified: false,
@@ -22,17 +20,19 @@ export function useAuth() {
     const [accountLocked, setAccountLocked] = useState<boolean>(false); // Cuenta bloqueada
     const [lockedMinutes, setLockedMinutes] = useState<number>(0); // Minutos bloqueado
 
-    // Check for existing token on mount
     useEffect(() => {
-        const token = Cookies.get('access_token');
-        if (token) {
-            // Token exists, try to get user info
-            setAuthState((prev) => ({
-                ...prev,
+        let active = true;
+        void authApi.getSession().then((session) => {
+            if (!active || !session) return;
+            setAuthState((previous) => previous.isAuthenticated ? previous : ({
                 isAuthenticated: true,
-                token,
+                user: session.user,
+                requiresFaceRegistration: !session.face_verified && !session.user.face_registered,
+                requiresFaceVerification: !session.face_verified && session.user.face_registered,
+                faceVerified: session.face_verified,
             }));
-        }
+        }).catch(() => {});
+        return () => { active = false; };
     }, []);
 
     const register = useCallback(async (data: RegisterData): Promise<boolean> => {
@@ -65,7 +65,7 @@ export function useAuth() {
         }
     }, []);
 
-    const login = useCallback(async (data: LoginData): Promise<boolean> => {
+    const login = useCallback(async (data: LoginData): Promise<LoginResponse | false> => {
         setLoading(true);
         setError(null);
         setAccountLocked(false);
@@ -76,7 +76,6 @@ export function useAuth() {
             setAuthState({
                 isAuthenticated: true,
                 user: response.user,
-                token: response.access_token,
                 requiresFaceRegistration: response.requires_face_registration,
                 requiresFaceVerification: response.requires_face_verification,
                 faceVerified: false,
@@ -85,7 +84,7 @@ export function useAuth() {
             // Reset attempts on successful login
             setLoginAttempts(3);
 
-            return true;
+            return response;
         } catch (err: unknown) {
             // Get error detail from response
             const error = err as { response?: { data?: { detail?: string; remaining_attempts?: number; account_locked?: boolean; remaining_minutes?: number; role?: string; active_session_exists?: boolean } } };
@@ -149,9 +148,13 @@ export function useAuth() {
         }
     }, []);
 
-    const logout = useCallback(() => {
-        authApi.logout();
-        setAuthState(initialState);
+    const logout = useCallback(async () => {
+        try {
+            await authApi.logout();
+            setAuthState(initialState);
+        } catch {
+            setError('No se pudo cerrar la sesión. Vuelva a intentarlo.');
+        }
     }, []);
 
     const setFaceVerified = useCallback(() => {

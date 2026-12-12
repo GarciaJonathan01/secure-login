@@ -3,6 +3,7 @@ Login Seguro - Aplicación Principal FastAPI
 Entry point de la API REST con autenticación biométrica facial
 """
 from fastapi import FastAPI, Request
+from .config.settings import get_settings
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -39,7 +40,7 @@ app = FastAPI(
     - ✅ JWT para sesiones
     - ✅ Rate limiting para prevenir fuerza bruta
     - ✅ Bloqueo de cuenta por intentos fallidos
-    - ✅ Anti-spoofing facial (detecta fotos/videos)
+    - Heurísticas académicas de detección de presentación facial
     - ✅ CORS configurado
     - ✅ Sistema de roles (admin/user)
     """,
@@ -66,6 +67,22 @@ from .presentation.routes.audit_routes import router as audit_router
 app.include_router(audit_router)
 
 
+@app.middleware("http")
+async def enforce_first_party_origin(request: Request, call_next):
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origins = request.headers.getlist("origin")
+        if origins != [get_settings().FRONTEND_ORIGIN]:
+            return JSONResponse(
+                status_code=403, content={"detail": "Origen de solicitud no permitido."},
+                headers={"Cache-Control": "no-store"},
+            )
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Maneja errores de validación de entrada"""
@@ -76,7 +93,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             "message": error["msg"]
         })
     
-    logger.warning(f"Error de validación: {errors}")
+    logger.warning("Request rejected by input validation")
     
     return JSONResponse(
         status_code=422,
@@ -91,7 +108,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """Maneja excepciones no capturadas"""
-    logger.error(f"Error no manejado: {exc}", exc_info=True)
+    logger.error("Unhandled API error (%s)", type(exc).__name__)
     
     return JSONResponse(
         status_code=500,
