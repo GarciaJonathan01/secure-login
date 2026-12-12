@@ -1,3 +1,4 @@
+import json
 import pytest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -94,7 +95,7 @@ async def test_login_failure_returns_401_with_additional_data(monkeypatch):
     monkeypatch.setattr(auth_routes, "LoginUserUseCase", DummyUseCase)
     resp = await auth_routes.login.__wrapped__(request=Mock(), data=data, user_repo=Mock())
     assert resp.status_code == 401
-    assert resp.json()["account_locked"] is True
+    assert json.loads(resp.body)["account_locked"] is True
 
 
 @pytest.mark.asyncio

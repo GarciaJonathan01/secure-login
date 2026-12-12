@@ -103,9 +103,11 @@ class AuditService:
     ) -> bool:
         """Registra un intento fallido (login, verificación facial, etc)"""
         try:
-            # Obtener IP y ubicación pero continuar si falla
             ip = self.get_real_ip(request)
-            user_agent = request.headers.get("User-Agent", "")[:500]
+            try:
+                user_agent = request.headers.get("User-Agent", "")[:500]
+            except (ValueError, TypeError):
+                user_agent = ""
 
             # Get Ecuador time (UTC-5)
             from zoneinfo import ZoneInfo

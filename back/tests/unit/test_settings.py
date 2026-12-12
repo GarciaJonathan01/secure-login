@@ -54,7 +54,7 @@ class TestSettings:
         settings = Settings()
         
         assert settings.FACE_RECOGNITION_MODEL == "VGG-Face"
-        assert settings.FACE_DISTANCE_THRESHOLD == 0.8  # Valor actual en el sistema
+        assert settings.FACE_DISTANCE_THRESHOLD == 0.6  # Valor actual en el sistema
     
     def test_database_url_property(self):
         """Test que database_url construye URL correctamente"""

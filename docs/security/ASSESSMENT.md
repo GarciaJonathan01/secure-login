@@ -30,6 +30,13 @@ Use the upstream OpenCV Zoo YuNet 2023mar and SFace 2021dec model files only aft
 
 Back-end tests use mock repositories and synthetic facial inputs. Front-end tests use Jest and compile through the normal Next.js build. Configure only a disposable local PostgreSQL database before integration tests. Treat presentation-attack detection, backup code concurrency and a complete browser camera flow as requiring independent validation.
 
+### Local results
+
+- Python 3.11.9: **231 unit tests passed**. Two JWT key-length warnings came from intentionally short test values. PostgreSQL 18: **27 integration tests passed**. The session integration uses a synthetic enrollment stub while exercising the real database and API permission checks.
+- Jest: **41 tests passed**. Next.js production build succeeded. OSV reported no matches for 68 installed Python packages. npm audit reported zero production dependency findings and 18 moderate development-tree entries from the Jest/Glob dependency chain.
+- Bandit reported no findings at medium or higher severity and confidence. Ruff's undefined-name check passed. Gitleaks reported two matches in the same synthetic token-response test. Review confirmed those values are test inputs. The known historical credentials and opaque token are absent from the candidate references.
+- The original YuNet model digest matches the upstream MIT-licensed example. The SFace digest matches the upstream Apache-2.0 example. Both were removed from the candidate history pending distribution review. No pickle was loaded.
+
 ## Known Limitations
 
 Facial enrollment is part of the academic demonstration and is not an identity-proofing ceremony. The camera heuristics are not certified liveness detection. Store biometric templates only in an isolated database until encryption, retention and deletion policies are validated. The bearer cookie remains readable by client JavaScript. A deployment would need a reviewed HttpOnly session and CSRF design, browser and proxy controls, data handling approval, and rate limiting that works across multiple workers. The remaining original artifact rights and code redistribution require written confirmation.

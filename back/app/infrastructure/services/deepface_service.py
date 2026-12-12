@@ -109,6 +109,8 @@ class OpenCVDNNFaceService(IFaceService):
     
     def _detect_face_dnn(self, img: np.ndarray) -> Optional[np.ndarray]:
         """Detecta rostro usando YuNet (DNN)."""
+        if not self._use_dnn:
+            return None
         h, w = img.shape[:2]
         self._detector.setInputSize((w, h))
         

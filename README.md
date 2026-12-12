@@ -36,7 +36,7 @@ Jonathan García coordinated the team, offered technical guidance, helped make i
 
 ## Original Development Team
 
-The original history records contributions by Bryan Roberto Quispe Romero (Bryan-Quispe) and Axel Herrera (AxelHerrera4). The portfolio also credits Jonathan García's declared coordination role. The original project and Git history are the sources for contributor attribution.
+The original history records contributions by Bryan Roberto Quispe Romero (Bryan-Quispe) and AxelHerrera4. The portfolio also credits Jonathan García's declared coordination role. The original project and Git history are the sources for contributor attribution.
 
 ## Known Limitations
 

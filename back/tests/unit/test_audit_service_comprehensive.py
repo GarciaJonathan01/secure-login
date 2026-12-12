@@ -274,7 +274,7 @@ class TestAuditServiceLogFailedAttempt:
         
         # Request que lanza excepciones
         request = Mock()
-        request.headers.get.side_effect = Exception("Header error")
+        request.headers.get.side_effect = ValueError("Header error")
         request.client = None
         
         result = await service.log_failed_attempt(
