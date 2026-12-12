@@ -5,7 +5,7 @@ Tests para el middleware de autenticación JWT
 import pytest
 from unittest.mock import Mock, patch, MagicMock, AsyncMock
 from datetime import datetime, timedelta
-from jose import jwt
+import jwt
 
 from app.presentation.middleware.auth_middleware import JWTBearer, get_current_user_id
 from fastapi import HTTPException

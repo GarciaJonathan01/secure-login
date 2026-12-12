@@ -93,8 +93,8 @@ class TestLoginUserUseCase:
         assert "inválidas" in message.lower()
         assert token is None
     
-    def test_login_fails_active_session_exists(self, login_use_case, mock_user_repository, user_with_active_session):
-        """Test que login falla cuando ya hay sesión activa"""
+    def test_login_replaces_previous_session(self, login_use_case, mock_user_repository, user_with_active_session):
+        """Replace the previous session digest after successful authentication"""
         # Arrange
         import bcrypt
         password = "Test@123"
@@ -114,9 +114,13 @@ class TestLoginUserUseCase:
         success, message, token, data = login_use_case.execute(request)
         
         # Assert
-        assert success is False
-        assert "sesión" in message.lower()
-        assert data.get('active_session_exists') is True
+        assert success is True
+        assert token is not None
+        assert data is None
+        mock_user_repository.set_active_session.assert_called_once()
+        digest = mock_user_repository.set_active_session.call_args.args[1]
+        assert len(digest) == 64
+        assert digest not in token.access_token
     
     @patch('app.application.use_cases.login_user.get_settings')
     def test_successful_login_generates_token(self, mock_settings, mock_user_repository, sample_user):
@@ -187,12 +191,12 @@ class TestLoginUserUseCase:
         
         # Assert
         assert success is False
-        assert data is not None
-        # Verifica que se llamó update para incrementar intentos
+        assert data is None
+        # Failed login does not disclose the stored counter.
         mock_user_repository.update_failed_attempts.assert_called()
     
     @patch('app.application.use_cases.login_user.get_settings')
-    def test_login_returns_remaining_attempts(self, mock_settings, mock_user_repository, sample_user):
+    def test_login_does_not_disclose_remaining_attempts(self, mock_settings, mock_user_repository, sample_user):
         """Test que login fallido retorna intentos restantes"""
         # Arrange
         import bcrypt
@@ -220,7 +224,7 @@ class TestLoginUserUseCase:
         success, message, token, data = use_case.execute(request)
         
         # Assert
-        assert 'remaining_attempts' in data
+        assert data is None
     
     def test_login_returns_user_role(self, login_use_case, mock_user_repository, admin_user):
         """Test que login retorna el rol del usuario"""

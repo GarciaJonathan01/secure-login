@@ -7,8 +7,6 @@ import Cookies from 'js-cookie';
 
 // Token secreto del dispositivo - Solo tu computadora tendrá este token
 // IMPORTANTE: Este token se genera una sola vez y se guarda en localStorage
-const DEVICE_SECRET_KEY = 'admin_device_token_v1';
-const MASTER_DEVICE_TOKEN = 'REDACTED-HISTORICAL-VALUE'; // Token que debes tener
 
 interface User {
     id: number;
@@ -33,9 +31,6 @@ interface Stats {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
 export default function AdminPage() {
-    const [deviceAuthorized, setDeviceAuthorized] = useState<boolean | null>(null);
-    const [showDeviceSetup, setShowDeviceSetup] = useState(false);
-    const [deviceTokenInput, setDeviceTokenInput] = useState('');
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [loginData, setLoginData] = useState({ username: '', password: '' });
     const [users, setUsers] = useState<User[]>([]);
@@ -67,65 +62,30 @@ export default function AdminPage() {
     const router = useRouter();
 
     useEffect(() => {
-        checkDeviceAuthorization();
+        const token = Cookies.get('access_token');
+        if (!token) {
+            router.replace('/login');
+            return;
+        }
+        const checkSession = async () => {
+            try {
+                const response = await fetch(`${API_URL}/api/admin/users`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (!response.ok) {
+                    router.replace(response.status === 403 ? '/face-verify' : '/login');
+                    return;
+                }
+                setIsAuthenticated(true);
+                fetchData(token);
+                fetchBackupCodeStatus(token);
+            } catch {
+                setError('No se pudo comprobar la sesión.');
+            }
+        };
+        void checkSession();
     }, []);
 
-    const checkDeviceAuthorization = () => {
-        const storedToken = localStorage.getItem(DEVICE_SECRET_KEY);
-
-        if (storedToken === MASTER_DEVICE_TOKEN) {
-            setDeviceAuthorized(true);
-            // Verificar si ya tiene sesión (access_token del login principal)
-            const token = Cookies.get('access_token');
-            if (token) {
-                setIsAuthenticated(true);
-                fetchData(token);
-                fetchBackupCodeStatus(token);
-                // Obtener nombre del admin del token
-                try {
-                    const payload = JSON.parse(atob(token.split('.')[1]));
-                    if (payload.username) setAdminName(payload.username);
-                } catch { /* ignore parse errors */ }
-            } else {
-                // No hay sesión, redirigir a login
-                router.push('/login');
-            }
-        } else if (!storedToken) {
-            // Primer acceso - mostrar setup
-            setShowDeviceSetup(true);
-            setDeviceAuthorized(false);
-        } else {
-            // Token incorrecto
-            setDeviceAuthorized(false);
-        }
-    };
-
-    const handleDeviceSetup = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (deviceTokenInput === MASTER_DEVICE_TOKEN) {
-            localStorage.setItem(DEVICE_SECRET_KEY, deviceTokenInput);
-            setDeviceAuthorized(true);
-            setShowDeviceSetup(false);
-
-            // Verificar si ya tiene sesión activa
-            const token = Cookies.get('access_token');
-            if (token) {
-                // Ya tiene sesión, cargar datos del admin
-                setIsAuthenticated(true);
-                fetchData(token);
-                fetchBackupCodeStatus(token);
-                try {
-                    const payload = JSON.parse(atob(token.split('.')[1]));
-                    if (payload.username) setAdminName(payload.username);
-                } catch { /* ignore */ }
-            } else {
-                // No hay sesión, redirigir a login inmediatamente
-                router.push('/login');
-            }
-        } else {
-            setError('Token de dispositivo inválido');
-        }
-    };
 
     // Obtener estado del código de respaldo
     const fetchBackupCodeStatus = async (token: string) => {
@@ -418,75 +378,6 @@ export default function AdminPage() {
     };
 
     // Pantalla de acceso denegado - dispositivo no autorizado
-    if (deviceAuthorized === false && !showDeviceSetup) {
-        return (
-            <div className="min-h-screen flex items-center justify-center p-4">
-                <Card className="w-full max-w-md">
-                    <CardContent className="py-12 text-center">
-                        <div className="w-20 h-20 mx-auto rounded-full bg-red-500/20 flex items-center justify-center mb-6">
-                            <svg className="w-10 h-10 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
-                        </div>
-                        <h2 className="text-2xl font-bold text-red-400 mb-2">Acceso Denegado</h2>
-                        <p className="text-gray-400 mb-6">
-                            Este dispositivo no está autorizado para acceder al panel de administración.
-                        </p>
-                        <p className="text-sm text-gray-500">
-                            Solo dispositivos autorizados pueden acceder.
-                        </p>
-                    </CardContent>
-                </Card>
-            </div>
-        );
-    }
-
-    // Pantalla de configuración inicial de dispositivo
-    if (showDeviceSetup) {
-        return (
-            <div className="min-h-screen flex items-center justify-center p-4">
-                <Card className="w-full max-w-md">
-                    <CardHeader>
-                        <div className="text-center">
-                            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-r from-yellow-500 to-orange-500 mb-4">
-                                <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                </svg>
-                            </div>
-                            <CardTitle>Autorizar Dispositivo</CardTitle>
-                            <p className="text-gray-400 text-sm mt-2">
-                                Primer acceso detectado. Ingrese el token de dispositivo para autorizar esta computadora.
-                            </p>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={handleDeviceSetup} className="space-y-4">
-                            <Input
-                                label="Token de Dispositivo"
-                                type="password"
-                                value={deviceTokenInput}
-                                onChange={(e) => setDeviceTokenInput(e.target.value)}
-                                placeholder="Ingrese el token secreto..."
-                            />
-                            {error && (
-                                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
-                                    {error}
-                                </div>
-                            )}
-                            <Button type="submit" className="w-full">
-                                Autorizar Este Dispositivo
-                            </Button>
-                            <p className="text-xs text-gray-500 text-center">
-                                ⚠️ Solo autoriza tu dispositivo personal
-                            </p>
-                        </form>
-                    </CardContent>
-                </Card>
-            </div>
-        );
-    }
-
-    // Pantalla de autorización verificando
     if (!isAuthenticated) {
         return (
             <div className="min-h-screen flex items-center justify-center p-4">

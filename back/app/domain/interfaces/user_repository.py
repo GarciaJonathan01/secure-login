@@ -53,3 +53,13 @@ class IUserRepository(ABC):
     def delete(self, user_id: int) -> bool:
         """Elimina un usuario"""
         pass
+
+    @abstractmethod
+    def set_active_session(self, user_id: int, session_hash: str) -> bool:
+        """Store the digest of the most recently issued session."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def clear_active_session(self, user_id: int, session_hash: str) -> bool:
+        """Clear only the session identified by the supplied digest."""
+        raise NotImplementedError

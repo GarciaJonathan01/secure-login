@@ -5,6 +5,7 @@ Usa modelos pre-entrenados de deep learning para identificación biométrica rea
 - SFace: Embeddings de 128 dimensiones para reconocimiento
 """
 import base64
+import hashlib
 import logging
 import os
 from typing import Tuple, Optional, List
@@ -20,6 +21,14 @@ logger = logging.getLogger(__name__)
 
 # Directorio de modelos
 MODELS_DIR = Path(__file__).parent.parent.parent.parent / "models"
+
+
+def _model_matches(path: Path, sha256: str) -> bool:
+    try:
+        with path.open("rb") as blob:
+            return hashlib.file_digest(blob, "sha256").hexdigest() == sha256
+    except OSError:
+        return False
 
 
 class OpenCVDNNFaceService(IFaceService):
@@ -38,7 +47,13 @@ class OpenCVDNNFaceService(IFaceService):
         sface_path = MODELS_DIR / "face_recognition_sface.onnx"
         
         # Verificar modelos
-        self._use_dnn = yunet_path.exists() and sface_path.exists()
+        self._use_dnn = all(
+            _model_matches(file, expected)
+            for file, expected in (
+                (yunet_path, "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
+                (sface_path, "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
+            )
+        )
         
         if self._use_dnn:
             try:
@@ -377,7 +392,7 @@ class OpenCVDNNFaceService(IFaceService):
                 r = int(min(h, w) * 0.1)
                 magnitude[cy - r:cy + r, cx - r:cx + r] = 0
                 high_mean = float(magnitude.mean()) if magnitude.size else 0.0
-                high_max = float(magnitude.max()) if magnitude.size else 0.0
+                high_max = magnitude.max().item() if magnitude.size else 0.0
                 peak_ratio = (high_max / high_mean) if high_mean > 0 else 0.0
 
                 # Energía de bajas frecuencias (pantallas/fotos tienden a ser dominantes en low-freq)

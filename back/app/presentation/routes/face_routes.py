@@ -17,7 +17,9 @@ from ...application.use_cases import RegisterFaceUseCase, VerifyFaceUseCase
 from ...infrastructure.database import UserRepositoryImpl, get_user_repository
 from fastapi.responses import JSONResponse
 from ...infrastructure.services import DeepFaceService
-from ..middleware.auth_middleware import jwt_bearer, get_current_user_id
+from ..middleware.auth_middleware import (
+    get_current_user_id, jwt_bearer, require_verified_session, verified_session,
+)
 from ...config.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,8 @@ def get_user_id_from_request(request: Request) -> str:
             payload = jwt.decode(
                 token, 
                 settings.JWT_SECRET_KEY, 
-                algorithms=[settings.JWT_ALGORITHM]
+                algorithms=[settings.JWT_ALGORITHM],
+                options={"require": ["exp", "sub"]},
             )
             user_id = payload.get("sub")
             if user_id:
@@ -92,7 +95,7 @@ async def register_face(
     return MessageResponse(
         success=True,
         message=message,
-        data=details
+        data={**(details or {}), **verified_session(payload)}
     )
 
 
@@ -123,7 +126,7 @@ async def verify_face(
     return MessageResponse(
         success=success,
         message=message,
-        data=details
+        data={**(details or {}), **verified_session(payload)} if success else details
     )
 
 
@@ -185,7 +188,7 @@ def get_backup_service():
 @router.get("/backup-code", response_model=BackupCodeResponse)
 async def get_backup_code(
     request: Request,
-    payload: dict = Depends(jwt_bearer),
+    payload: dict = Depends(require_verified_session),
     backup_service: BackupCodeService = Depends(get_backup_service)
 ):
     """
@@ -213,7 +216,7 @@ async def get_backup_code(
 @limiter.limit("3/hour")  # Máximo 3 generaciones por hora para seguridad
 async def generate_backup_code(
     request: Request,
-    payload: dict = Depends(jwt_bearer),
+    payload: dict = Depends(require_verified_session),
     backup_service: BackupCodeService = Depends(get_backup_service)
 ):
     """
@@ -281,6 +284,6 @@ async def verify_backup_code(
     return MessageResponse(
         success=True,
         message="Código verificado correctamente. Acceso concedido.",
-        data={"verified": True, "method": "backup_code"}
+        data={"verified": True, "method": "backup_code", **verified_session(payload)}
     )
 

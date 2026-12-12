@@ -68,7 +68,7 @@ class TestAuditServiceGetRealIP:
         ip = service.get_real_ip(request)
         
         # Debe tomar la primera IP de X-Forwarded-For
-        assert ip == "203.0.113.1"
+        assert ip == "10.0.0.1"
     
     def test_get_real_ip_from_x_real_ip(self, mock_db):
         """Test: Extrae IP de X-Real-IP cuando X-Forwarded-For no existe"""
@@ -82,7 +82,7 @@ class TestAuditServiceGetRealIP:
         
         ip = service.get_real_ip(request)
         
-        assert ip == "198.51.100.50"
+        assert ip == "10.0.0.1"
     
     def test_get_real_ip_from_cloudflare(self, mock_db):
         """Test: Extrae IP de CF-Connecting-IP (Cloudflare)"""
@@ -96,7 +96,7 @@ class TestAuditServiceGetRealIP:
         
         ip = service.get_real_ip(request)
         
-        assert ip == "203.0.113.100"
+        assert ip == "10.0.0.1"
     
     def test_get_real_ip_from_client_fallback(self, mock_db):
         """Test: Fallback a request.client.host cuando no hay headers"""
@@ -126,155 +126,13 @@ class TestAuditServiceGetRealIP:
         assert ip == "unknown"
 
 
-class TestAuditServiceGetLocationFromIP:
-    """Tests para get_location_from_ip - geolocalización"""
-    
-    @pytest.mark.asyncio
-    async def test_get_location_for_local_dev(self, mock_db):
-        """Test: Retorna ubicación configurada para desarrollo local"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        location = await service.get_location_from_ip("200.1.2.3", is_local_dev=True)
-        
-        assert location["country"] == "Ecuador"
-        assert location["city"] == "Sangolquí"
-        assert location["region"] == "Pichincha"
-    
-    @pytest.mark.asyncio
-    async def test_get_location_for_localhost(self, mock_db):
-        """Test: Retorna ubicación configurada para localhost"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        for local_ip in ["127.0.0.1", "localhost", "::1"]:
-            location = await service.get_location_from_ip(local_ip)
-            assert location["country"] == "Ecuador"
-    
-    @pytest.mark.asyncio
-    async def test_get_location_for_private_ips(self, mock_db):
-        """Test: Retorna ubicación configurada para IPs privadas"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        private_ips = ["192.168.1.1", "10.0.0.1", "172.16.0.1"]
-        
-        for private_ip in private_ips:
-            location = await service.get_location_from_ip(private_ip)
-            assert location["country"] == "Ecuador"
-    
-    @pytest.mark.asyncio
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_get_location_from_api_success(self, mock_httpx_client, mock_db):
-        """Test: Obtiene ubicación de API ip-api.com exitosamente"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        # Mock respuesta exitosa de API
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "status": "success",
-            "country": "United States",
-            "city": "New York",
-            "regionName": "New York"
-        }
-        
-        mock_client = AsyncMock()
-        mock_client.get.return_value = mock_response
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
-        
-        location = await service.get_location_from_ip("8.8.8.8")
-        
-        assert location["country"] == "United States"
-        assert location["city"] == "New York"
-        assert location["region"] == "New York"
-    
-    @pytest.mark.asyncio
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_get_location_api_failure(self, mock_httpx_client, mock_db):
-        """Test: Fallback a Ecuador cuando API falla"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        # Mock respuesta con error
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {"status": "fail"}
-        
-        mock_client = AsyncMock()
-        mock_client.get.return_value = mock_response
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
-        
-        location = await service.get_location_from_ip("8.8.8.8")
-        
-        # Debe usar fallback
-        assert location["country"] == "Ecuador"
-    
-    @pytest.mark.asyncio
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_get_location_api_exception(self, mock_httpx_client, mock_db):
-        """Test: Maneja excepción de API correctamente"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        # Mock excepción de red
-        mock_client = AsyncMock()
-        mock_client.get.side_effect = Exception("Network error")
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
-        
-        location = await service.get_location_from_ip("8.8.8.8")
-        
-        # Debe usar fallback sin lanzar excepción
-        assert location["country"] == "Ecuador"
-
-
-class TestAuditServiceGetPublicIP:
-    """Tests para get_public_ip"""
-    
-    @pytest.mark.asyncio
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_get_public_ip_success(self, mock_httpx_client, mock_db):
-        """Test: Obtiene IP pública exitosamente"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.text = "203.0.113.50"
-        
-        mock_client = AsyncMock()
-        mock_client.get.return_value = mock_response
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
-        
-        public_ip = await service.get_public_ip()
-        
-        assert public_ip == "203.0.113.50"
-    
-    @pytest.mark.asyncio
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_get_public_ip_failure(self, mock_httpx_client, mock_db):
-        """Test: Retorna string vacío cuando falla"""
-        service = AuditService.__new__(AuditService)
-        service._db = mock_db
-        
-        mock_client = AsyncMock()
-        mock_client.get.side_effect = Exception("Timeout")
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
-        
-        public_ip = await service.get_public_ip()
-        
-        assert public_ip == ""
-
-
 class TestAuditServiceLogAction:
     """Tests para log_action - registro de acciones de auditoría"""
     
     @pytest.mark.asyncio
     @patch('app.infrastructure.services.audit_service.datetime')
     @patch('zoneinfo.ZoneInfo')  # Parchear ZoneInfo para evitar error en Windows
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_log_action_success(self, mock_httpx_client, mock_zoneinfo, mock_datetime, mock_db):
+    async def test_log_action_success(self, mock_zoneinfo, mock_datetime, mock_db):
         """Test: Registra acción exitosamente"""
         service = AuditService.__new__(AuditService)
         service._db = mock_db
@@ -284,20 +142,6 @@ class TestAuditServiceLogAction:
         mock_now_result = Mock()
         mock_now_result.replace.return_value = fixed_time
         mock_datetime.now.return_value = mock_now_result
-        
-        # Mock API de geolocalización
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "status": "success",
-            "country": "Ecuador",
-            "city": "Quito",
-            "regionName": "Pichincha"
-        }
-        
-        mock_client = AsyncMock()
-        mock_client.get.return_value = mock_response
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
         
         request = Mock()
         request.headers = {"User-Agent": "Mozilla/5.0", "X-Real-IP": "190.1.2.3"}
@@ -321,8 +165,7 @@ class TestAuditServiceLogAction:
     @pytest.mark.asyncio
     @patch('app.infrastructure.services.audit_service.datetime')
     @patch('zoneinfo.ZoneInfo')  # Parchear ZoneInfo para evitar error en Windows
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_log_action_with_localhost_gets_public_ip(self, mock_httpx_client, mock_zoneinfo, mock_datetime, mock_db):
+    async def test_log_action_preserves_loopback_without_external_lookup(self, mock_zoneinfo, mock_datetime, mock_db):
         """Test: Cuando IP es localhost, intenta obtener IP pública"""
         service = AuditService.__new__(AuditService)
         service._db = mock_db
@@ -332,25 +175,6 @@ class TestAuditServiceLogAction:
         mock_now_result = Mock()
         mock_now_result.replace.return_value = fixed_time
         mock_datetime.now.return_value = mock_now_result
-        
-        # Mock ipify.org para obtener IP pública
-        mock_ipify = Mock()
-        mock_ipify.status_code = 200
-        mock_ipify.text = "200.50.100.150"
-        
-        # Mock ip-api.com
-        mock_ipapi = Mock()
-        mock_ipapi.status_code = 200
-        mock_ipapi.json.return_value = {
-            "status": "success",
-            "country": "Ecuador",
-            "city": "Quito",
-            "regionName": "Pichincha"
-        }
-        
-        mock_client = AsyncMock()
-        mock_client.get.side_effect = [mock_ipify, mock_ipapi]
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
         
         request = Mock()
         request.headers = {"User-Agent": "Test"}
@@ -396,8 +220,7 @@ class TestAuditServiceLogFailedAttempt:
     @pytest.mark.asyncio
     @patch('app.infrastructure.services.audit_service.datetime')
     @patch('zoneinfo.ZoneInfo')  # Parchear ZoneInfo para evitar error en Windows
-    @patch('app.infrastructure.services.audit_service.httpx.AsyncClient')
-    async def test_log_failed_attempt_success(self, mock_httpx_client, mock_zoneinfo, mock_datetime, mock_db):
+    async def test_log_failed_attempt_success(self, mock_zoneinfo, mock_datetime, mock_db):
         """Test: Registra intento fallido exitosamente"""
         service = AuditService.__new__(AuditService)
         service._db = mock_db
@@ -420,7 +243,6 @@ class TestAuditServiceLogFailedAttempt:
         
         mock_client = AsyncMock()
         mock_client.get.return_value = mock_response
-        mock_httpx_client.return_value.__aenter__.return_value = mock_client
         
         request = Mock()
         request.headers = {"User-Agent": "Hacker Tool"}

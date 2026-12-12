@@ -4,11 +4,12 @@ Implementa la lógica de autenticación con credenciales
 """
 from typing import Tuple, Optional
 from datetime import datetime, timedelta
+from hashlib import sha256
 import logging
 import bcrypt
 import secrets
 
-from jose import jwt
+import jwt
 
 from ...domain.entities.user import User
 from ...domain.interfaces.user_repository import IUserRepository
@@ -67,20 +68,16 @@ class LoginUserUseCase:
             
             # Verificar contraseña
             if not verify_password(request.password, user.password_hash):
-                # Solo retornar error genérico, no contar intentos aquí
-                # Los intentos se cuentan en la verificación facial
-                logger.warning(f"Contraseña incorrecta para: {user.username}")
-                return False, "Credenciales inválidas", None, {
-                    'role': user.role if hasattr(user, 'role') else 'user'
-                }
-            
-            # Resetear intentos fallidos en login exitoso
-            user.failed_login_attempts = 0
-            user.lock_until = None
-            self._user_repository.update(user)
-            
+                self._handle_failed_attempt(user)
+                logger.warning("Credential verification failed")
+                return False, "Credenciales inválidas", None, None
+
             # Generar token JWT
-            token = self._generate_token(user)
+            session_id = self._generate_session_token()
+            session_hash = sha256(session_id.encode("ascii")).hexdigest()
+            if not self._user_repository.set_active_session(user.id, session_hash):
+                return False, "Error interno al iniciar la sesión", None, None
+            token = self._generate_token(user, session_id)
             
             # Determinar siguiente paso
             # PRIORIDAD 1: Cambio de contraseña obligatorio
@@ -137,7 +134,7 @@ class LoginUserUseCase:
         remaining = max(0, self._settings.MAX_LOGIN_ATTEMPTS - new_attempts)
         return remaining
     
-    def _generate_token(self, user: User) -> str:
+    def _generate_token(self, user: User, session_id: str) -> str:
         """Genera un token JWT"""
         expire = datetime.utcnow() + timedelta(
             minutes=self._settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
@@ -145,6 +142,7 @@ class LoginUserUseCase:
         
         payload = {
             "sub": str(user.id),
+            "jti": session_id,
             "username": user.username,
             "face_registered": user.face_registered,
             "role": user.role if hasattr(user, 'role') else 'user',  # Incluir rol para redirección

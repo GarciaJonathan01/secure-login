@@ -116,15 +116,15 @@ async def test_logout_user_not_found_raises_404():
 
 
 @pytest.mark.asyncio
-async def test_logout_success_updates_user(monkeypatch):
-    payload = {"sub": 1}
+async def test_logout_revokes_the_current_session():
+    payload = {"sub": "1", "jti": "synthetic-session"}
     user = FakeUser(id=1, username="u")
     mock_repo = Mock()
     mock_repo.find_by_id.return_value = user
 
     res = await auth_routes.logout(payload=payload, user_repo=mock_repo)
     assert res["success"] is True
-    assert mock_repo.update.called
+    mock_repo.clear_active_session.assert_called_once_with(1, auth_routes.session_digest(payload))
 
 
 @pytest.mark.asyncio

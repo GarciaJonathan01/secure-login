@@ -5,7 +5,6 @@ Implementa IUserRepository usando PostgreSQL con protección contra SQL Injectio
 from typing import Optional, List
 from datetime import datetime, timedelta
 import logging
-import bcrypt
 
 from ...domain.entities.user import User, UserRole
 from ...domain.interfaces.user_repository import IUserRepository
@@ -174,8 +173,7 @@ class UserRepositoryImpl(IUserRepository):
                 face_encoding = %s, face_registered = %s,
                 failed_login_attempts = %s, locked_until = %s,
                 role = %s, requires_password_reset = %s,
-                backup_code_hash = %s, backup_code_encrypted = %s,
-                active_session_token = %s
+                backup_code_hash = %s, backup_code_encrypted = %s
             WHERE id = %s
             RETURNING updated_at
         """
@@ -193,7 +191,6 @@ class UserRepositoryImpl(IUserRepository):
                 user.requires_password_reset if hasattr(user, 'requires_password_reset') else False,
                 user.backup_code_hash if hasattr(user, 'backup_code_hash') else None,
                 user.backup_code_encrypted if hasattr(user, 'backup_code_encrypted') else None,
-                user.active_session_token if hasattr(user, 'active_session_token') else None,
                 user.id
             ))
             
@@ -204,6 +201,22 @@ class UserRepositoryImpl(IUserRepository):
             logger.info(f"Usuario actualizado: {user.username} (ID: {user.id})")
             return user
     
+    def set_active_session(self, user_id: int, session_hash: str) -> bool:
+        with self._db.get_cursor() as cursor:
+            cursor.execute(
+                "UPDATE users SET active_session_token = %s WHERE id = %s",
+                (session_hash, user_id),
+            )
+            return cursor.rowcount == 1
+
+    def clear_active_session(self, user_id: int, session_hash: str) -> bool:
+        with self._db.get_cursor() as cursor:
+            cursor.execute(
+                "UPDATE users SET active_session_token = NULL WHERE id = %s AND active_session_token = %s",
+                (user_id, session_hash),
+            )
+            return cursor.rowcount == 1
+
     def update_face_encoding(self, user_id: int, face_encoding: str) -> bool:
         """Actualiza solo el encoding facial de un usuario"""
         query = """
@@ -345,50 +358,6 @@ class UserRepositoryImpl(IUserRepository):
             created_at=row[13] if len(row) > 13 else None,
             updated_at=row[14] if len(row) > 14 else None
         )
-    
-    def create_admin_if_not_exists(self, email: str, password: str) -> Optional[User]:
-        """Crea el usuario administrador si no existe"""
-        existing = self.find_by_email(email)
-        if existing:
-            return existing
-        
-        # Hash password
-        password_bytes = password.encode('utf-8')[:72]
-        salt = bcrypt.gensalt(rounds=12)
-        password_hash = bcrypt.hashpw(password_bytes, salt).decode('utf-8')
-        
-        admin = User(
-            username="admin",
-            email=email,
-            password_hash=password_hash,
-            role=UserRole.ADMIN,
-            face_registered=False,  # Debe registrar su rostro la primera vez
-            requires_password_reset=False
-        )
-        
-        return self.create(admin)
-    
-    def create_auditor_if_not_exists(self, username: str, password: str) -> Optional[User]:
-        """Crea el usuario auditor si no existe"""
-        existing = self.find_by_username(username)
-        if existing:
-            return existing
-        
-        # Hash password
-        password_bytes = password.encode('utf-8')[:72]
-        salt = bcrypt.gensalt(rounds=12)
-        password_hash = bcrypt.hashpw(password_bytes, salt).decode('utf-8')
-        
-        auditor = User(
-            username=username,
-            email="auditor@loginseguro.com",
-            password_hash=password_hash,
-            role=UserRole.AUDITOR,
-            face_registered=False,  # Debe registrar su rostro la primera vez
-            requires_password_reset=False
-        )
-        
-        return self.create(auditor)
 
 
 def get_user_repository() -> UserRepositoryImpl:

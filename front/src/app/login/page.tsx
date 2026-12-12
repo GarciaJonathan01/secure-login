@@ -50,9 +50,7 @@ export default function LoginPage() {
         const success = await login(formData);
 
         if (success) {
-            // Store temporary auth state for face pages
-            sessionStorage.setItem('pendingAuth', JSON.stringify(formData));
-
+            sessionStorage.removeItem('pendingAuth');
             // Check if face registration or verification is needed
             const authData = sessionStorage.getItem('authResponse');
             if (authData) {

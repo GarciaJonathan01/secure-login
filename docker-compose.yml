@@ -8,10 +8,10 @@ services:
     environment:
       POSTGRES_DB: login_seguro
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: REDACTED-HISTORICAL-VALUE
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
       PGDATA: /var/lib/postgresql/data/pgdata
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./back/database/init.sql:/docker-entrypoint-initdb.d/init.sql

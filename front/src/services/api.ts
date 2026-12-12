@@ -61,13 +61,17 @@ export const authApi = {
         if (response.data.access_token) {
             Cookies.set('access_token', response.data.access_token, {
                 expires: response.data.expires_in / 86400, // Convert seconds to days
-                secure: process.env.NODE_ENV === 'production',
+                secure: window.location.protocol === 'https:',
                 sameSite: 'strict',
             });
         }
 
         // Store auth response for redirect logic
-        sessionStorage.setItem('authResponse', JSON.stringify(response.data));
+        const { user, requires_password_reset, requires_face_registration, requires_face_verification } = response.data;
+        sessionStorage.setItem('authResponse', JSON.stringify({
+            user: { role: user?.role },
+            requires_password_reset, requires_face_registration, requires_face_verification,
+        }));
 
         return response.data;
     },
@@ -128,16 +132,29 @@ export const authApi = {
     },
 };
 
+function storeVerifiedSession(response: MessageResponse): MessageResponse {
+    const token = response.data?.access_token;
+    const expiresIn = response.data?.expires_in;
+    if (response.success && typeof token === 'string' && typeof expiresIn === 'number') {
+        Cookies.set('access_token', token, {
+            expires: expiresIn / 86400,
+            secure: process.env.NODE_ENV === 'production' && window.location.protocol === 'https:',
+            sameSite: 'strict',
+        });
+    }
+    return response;
+}
+
 // Face API
 export const faceApi = {
     registerFace: async (data: FaceData): Promise<MessageResponse> => {
         const response = await api.post<MessageResponse>('/api/face/register', data);
-        return response.data;
+        return storeVerifiedSession(response.data);
     },
 
     verifyFace: async (data: FaceData): Promise<MessageResponse> => {
         const response = await api.post<MessageResponse>('/api/face/verify', data);
-        return response.data;
+        return storeVerifiedSession(response.data);
     },
 
     getStatus: async (): Promise<{
@@ -154,7 +171,7 @@ export const faceApi = {
 
     verifyBackupCode: async (code: string): Promise<MessageResponse> => {
         const response = await api.post<MessageResponse>('/api/face/backup-code/verify', { code });
-        return response.data;
+        return storeVerifiedSession(response.data);
     },
 };
 

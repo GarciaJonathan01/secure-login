@@ -69,11 +69,13 @@ class TestOpenCVDNNAdditional:
     @patch.object(OpenCVDNNFaceService, '_decode_image')
     @patch.object(OpenCVDNNFaceService, '_detect_face_dnn')
     @patch.object(OpenCVDNNFaceService, '_extract_embedding_dnn')
-    def test_extract_face_encoding_uses_dnn_pipeline(self, mock_embed, mock_detect, mock_decode):
+    def test_extract_face_encoding_uses_dnn_pipeline(self, mock_embed, mock_detect, mock_decode, monkeypatch):
         """Test que extract_face_encoding usa pipeline DNN completo"""
         service = OpenCVDNNFaceService()
         
-        # Configurar mocks
+        # The detector and liveness check are synthetic in this pipeline test.
+        service._use_dnn = True
+        monkeypatch.setattr(service, 'detect_spoofing', lambda *args: (True, 1.0, 'synthetic'))
         mock_decode.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
         mock_detect.return_value = np.zeros((50, 50, 3), dtype=np.uint8)
         mock_embed.return_value = np.array([0.1] * 128)

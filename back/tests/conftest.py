@@ -1,6 +1,12 @@
 """
 Login Seguro - Configuración de Pytest (Fixtures compartidas)
 """
+import os
+import secrets
+
+os.environ.setdefault("JWT_SECRET_KEY", secrets.token_hex(32))
+os.environ.setdefault("DATABASE_PASSWORD", secrets.token_urlsafe(24))
+
 import pytest
 from datetime import datetime, timedelta
 from unittest.mock import Mock, MagicMock
@@ -209,7 +215,7 @@ def test_settings():
         DATABASE_NAME="test_db",
         DATABASE_USER="test_user",
         DATABASE_PASSWORD="test_password",
-        JWT_SECRET_KEY="test-jwt-secret-key-for-testing-only",
+        JWT_SECRET_KEY=os.environ["JWT_SECRET_KEY"],
         JWT_ALGORITHM="HS256",
         JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30,
         MAX_LOGIN_ATTEMPTS=3,

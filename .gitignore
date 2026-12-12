@@ -83,3 +83,11 @@ token.txt
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Portfolio local artifacts
+.env
+*.pyc
+*.onnx
+*.pkl
+__pycache__/
+token.txt

@@ -4,6 +4,7 @@ Endpoints para registro y login con credenciales
 """
 from fastapi import APIRouter, HTTPException, status, Depends, Request
 from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -18,7 +19,7 @@ from ...application.dto.user_dto import (
 )
 from ...application.use_cases import RegisterUserUseCase, LoginUserUseCase
 from ...infrastructure.database import UserRepositoryImpl
-from ..middleware.auth_middleware import jwt_bearer, get_current_user_id
+from ..middleware.auth_middleware import jwt_bearer, get_current_user_id, session_digest
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,7 @@ async def login(
         
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content=error_data,
+            content=jsonable_encoder(error_data),
             headers={"WWW-Authenticate": "Bearer"}
         )
     
@@ -138,6 +139,7 @@ async def logout(
             detail="Usuario no encontrado"
         )
     
+    user_repo.clear_active_session(user_id, session_digest(payload))
     logger.info(f"Usuario {user.username} cerró sesión")
     
     return {

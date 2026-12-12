@@ -6,8 +6,6 @@ import { Card, CardHeader, CardTitle, CardContent, Button, Input } from '@/compo
 import Cookies from 'js-cookie';
 
 // Token secreto para auditoría - diferente al de admin
-const DEVICE_SECRET_KEY = 'audit_device_token_v1';
-const MASTER_DEVICE_TOKEN = 'REDACTED-HISTORICAL-VALUE';
 
 interface AuditLog {
     id: number;
@@ -36,9 +34,6 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
 
 export default function AuditPage() {
     const router = useRouter();
-    const [deviceAuthorized, setDeviceAuthorized] = useState<boolean | null>(null);
-    const [showDeviceSetup, setShowDeviceSetup] = useState(false);
-    const [deviceTokenInput, setDeviceTokenInput] = useState('');
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [loginData, setLoginData] = useState({ username: '', password: '' });
     const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -54,52 +49,30 @@ export default function AuditPage() {
     const [hasExistingBackupCode, setHasExistingBackupCode] = useState<boolean>(false);
 
     useEffect(() => {
-        checkDeviceAuthorization();
+        const token = Cookies.get('access_token');
+        if (!token) {
+            router.replace('/login');
+            return;
+        }
+        const checkSession = async () => {
+            try {
+                const response = await fetch(`${API_URL}/api/audit/stats`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (!response.ok) {
+                    router.replace(response.status === 403 ? '/face-verify' : '/login');
+                    return;
+                }
+                setIsAuthenticated(true);
+                fetchLogs(token, 1);
+                fetchBackupCodeStatus(token);
+            } catch {
+                setError('No se pudo comprobar la sesión.');
+            }
+        };
+        void checkSession();
     }, []);
 
-    const checkDeviceAuthorization = () => {
-        const storedToken = localStorage.getItem(DEVICE_SECRET_KEY);
-
-        if (storedToken === MASTER_DEVICE_TOKEN) {
-            setDeviceAuthorized(true);
-            const token = Cookies.get('access_token');
-            if (token) {
-                setIsAuthenticated(true);
-                fetchLogs(token, 1);
-                fetchBackupCodeStatus(token);
-            } else {
-                router.push('/login');
-            }
-        } else if (!storedToken) {
-            setShowDeviceSetup(true);
-            setDeviceAuthorized(false);
-        } else {
-            setDeviceAuthorized(false);
-        }
-    };
-
-    const handleDeviceSetup = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (deviceTokenInput === MASTER_DEVICE_TOKEN) {
-            localStorage.setItem(DEVICE_SECRET_KEY, deviceTokenInput);
-            setDeviceAuthorized(true);
-            setShowDeviceSetup(false);
-
-            // Verificar si ya tiene sesión activa
-            const token = Cookies.get('access_token');
-            if (token) {
-                // Ya tiene sesión, cargar datos del auditor
-                setIsAuthenticated(true);
-                fetchLogs(token, 1);
-                fetchBackupCodeStatus(token);
-            } else {
-                // No hay sesión, redirigir a login inmediatamente
-                router.push('/login');
-            }
-        } else {
-            setError('Token de dispositivo inválido');
-        }
-    };
 
     // Obtener estado del código de respaldo
     const fetchBackupCodeStatus = async (token: string) => {
@@ -199,65 +172,6 @@ export default function AuditPage() {
     };
 
     // Pantalla de acceso denegado
-    if (deviceAuthorized === false && !showDeviceSetup) {
-        return (
-            <div className="min-h-screen flex items-center justify-center p-4">
-                <Card className="w-full max-w-md">
-                    <CardContent className="py-12 text-center">
-                        <div className="w-20 h-20 mx-auto rounded-full bg-red-500/20 flex items-center justify-center mb-6">
-                            <svg className="w-10 h-10 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
-                        </div>
-                        <h2 className="text-2xl font-bold text-red-400 mb-2">Acceso Denegado</h2>
-                        <p className="text-gray-400">Este dispositivo no está autorizado para auditoría.</p>
-                    </CardContent>
-                </Card>
-            </div>
-        );
-    }
-
-    // Pantalla de configuración de dispositivo
-    if (showDeviceSetup) {
-        return (
-            <div className="min-h-screen flex items-center justify-center p-4">
-                <Card className="w-full max-w-md">
-                    <CardHeader>
-                        <div className="text-center">
-                            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500 mb-4">
-                                <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                </svg>
-                            </div>
-                            <CardTitle>Panel de Auditoría</CardTitle>
-                            <p className="text-gray-400 text-sm mt-2">Ingrese el token de auditor</p>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={handleDeviceSetup} className="space-y-4">
-                            <Input
-                                label="Token de Auditoría"
-                                type="password"
-                                value={deviceTokenInput}
-                                onChange={(e) => setDeviceTokenInput(e.target.value)}
-                                placeholder="Ingrese el token..."
-                            />
-                            {error && (
-                                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
-                                    {error}
-                                </div>
-                            )}
-                            <Button type="submit" className="w-full">
-                                Autorizar Dispositivo
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            </div>
-        );
-    }
-
-    // Pantalla de verificación
     if (!isAuthenticated) {
         return (
             <div className="min-h-screen flex items-center justify-center p-4">

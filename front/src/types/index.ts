@@ -4,6 +4,7 @@ export interface User {
     id: number;
     username: string;
     email?: string;
+    role?: "user" | "admin" | "auditor";
     face_registered: boolean;
 }
 
@@ -12,6 +13,7 @@ export interface LoginResponse {
     token_type: string;
     expires_in: number;
     user: User;
+    requires_password_reset?: boolean;
     requires_face_registration: boolean;
     requires_face_verification: boolean;
 }

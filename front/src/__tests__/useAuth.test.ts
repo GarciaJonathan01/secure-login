@@ -30,9 +30,9 @@ describe('useAuth Hook', () => {
     it('should have correct initial state without token', () => {
       const { result } = renderHook(() => useAuth());
 
-      expect(result.current.authState.isAuthenticated).toBe(false);
-      expect(result.current.authState.user).toBeNull();
-      expect(result.current.authState.token).toBeNull();
+      expect(result.current.isAuthenticated).toBe(false);
+      expect(result.current.user).toBeNull();
+      expect(result.current.token).toBeNull();
       expect(result.current.loading).toBe(false);
       expect(result.current.error).toBeNull();
     });
@@ -44,8 +44,8 @@ describe('useAuth Hook', () => {
 
       // After effect runs
       waitFor(() => {
-        expect(result.current.authState.isAuthenticated).toBe(true);
-        expect(result.current.authState.token).toBe('existing-token');
+        expect(result.current.isAuthenticated).toBe(true);
+        expect(result.current.token).toBe('existing-token');
       });
     });
   });
@@ -194,10 +194,10 @@ describe('useAuth Hook', () => {
         });
       });
 
-      expect(result.current.authState.isAuthenticated).toBe(true);
-      expect(result.current.authState.user).toEqual(mockLoginResponse.user);
-      expect(result.current.authState.token).toBe(mockLoginResponse.access_token);
-      expect(result.current.authState.requiresFaceRegistration).toBe(true);
+      expect(result.current.isAuthenticated).toBe(true);
+      expect(result.current.user).toEqual(mockLoginResponse.user);
+      expect(result.current.token).toBe(mockLoginResponse.access_token);
+      expect(result.current.requiresFaceRegistration).toBe(true);
     });
 
     it('should return true on successful login', async () => {
@@ -325,16 +325,16 @@ describe('useAuth Hook', () => {
         });
       });
 
-      expect(result.current.authState.isAuthenticated).toBe(true);
+      expect(result.current.isAuthenticated).toBe(true);
 
       // Then logout
       await act(async () => {
         await result.current.logout();
       });
 
-      expect(result.current.authState.isAuthenticated).toBe(false);
-      expect(result.current.authState.user).toBeNull();
-      expect(result.current.authState.token).toBeNull();
+      expect(result.current.isAuthenticated).toBe(false);
+      expect(result.current.user).toBeNull();
+      expect(result.current.token).toBeNull();
     });
   });
 

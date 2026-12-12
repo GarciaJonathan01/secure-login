@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from typing import List
 import logging
 
-from ..middleware.auth_middleware import jwt_bearer, get_current_user_id
+from ..middleware.auth_middleware import get_current_user_id, require_verified_session
 from ...infrastructure.database import UserRepositoryImpl
 from ...infrastructure.services.audit_service import get_audit_service, AuditService
 from pydantic import BaseModel
@@ -47,7 +47,7 @@ def get_user_repository():
 
 
 def require_auditor(
-    payload: dict = Depends(jwt_bearer),
+    payload: dict = Depends(require_verified_session),
     user_repo: UserRepositoryImpl = Depends(get_user_repository)
 ):
     """Middleware que verifica que el usuario sea AUDITOR (rol separado de admin)"""

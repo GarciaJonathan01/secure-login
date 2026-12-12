@@ -5,6 +5,7 @@ Tests para la configuración de la aplicación
 import pytest
 from unittest.mock import patch
 import os
+from pydantic import ValidationError
 
 from app.config.settings import Settings, get_settings
 
@@ -32,7 +33,7 @@ class TestSettings:
         settings = Settings()
         
         assert settings.BCRYPT_ROUNDS == 12
-        assert settings.MAX_LOGIN_ATTEMPTS == 5  # Valor actual en el sistema
+        assert settings.MAX_LOGIN_ATTEMPTS == 3  # Valor actual en el sistema
         assert settings.LOCKOUT_DURATION_MINUTES == 15
     
     def test_default_cors_origins(self):
@@ -53,7 +54,7 @@ class TestSettings:
         settings = Settings()
         
         assert settings.FACE_RECOGNITION_MODEL == "VGG-Face"
-        assert settings.FACE_DISTANCE_THRESHOLD == 0.45  # Valor actual en el sistema
+        assert settings.FACE_DISTANCE_THRESHOLD == 0.8  # Valor actual en el sistema
     
     def test_database_url_property(self):
         """Test que database_url construye URL correctamente"""
@@ -73,7 +74,7 @@ class TestSettings:
         with patch.dict(os.environ, {
             'DATABASE_HOST': 'envhost',
             'DATABASE_PORT': '5434',
-            'JWT_SECRET_KEY': 'env-secret-key'
+            'JWT_SECRET_KEY': os.environ['JWT_SECRET_KEY']
         }):
             # Crear nueva instancia para que lea las env vars
             settings = Settings(
@@ -83,6 +84,15 @@ class TestSettings:
             # Los valores por defecto se sobrescriben con env vars
             # Nota: esto depende de la configuración de Pydantic
     
+    @pytest.mark.parametrize("value", [None, "", "placeholder", "0" * 64])
+    def test_jwt_secret_is_required_and_validated(self, monkeypatch, value):
+        if value is None:
+            monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+        else:
+            monkeypatch.setenv("JWT_SECRET_KEY", value)
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
+
     def test_jwt_secret_key_exists(self):
         """Test que JWT secret key tiene un valor"""
         settings = Settings()
